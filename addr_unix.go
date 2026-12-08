@@ -5,6 +5,7 @@ package testkit
 import (
 	"errors"
 	"net"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -21,16 +22,32 @@ const blackholeProbes = 16
 // BlackholeAddr takes the queue as full.
 const blackholeTimeouts = 2
 
+// deadProbe bounds DeadAddr's own check dial; a refusal on a local address comes at once.
+const deadProbe = 2 * time.Second
+
 // DeadAddr returns "host:port" where a connect is refused at once, for the error path of a
 // client: the port is bound to a socket that never listens, so the kernel answers each connect
-// with a reset, and no other socket can take the port until tb's cleanup closes it (a FreePort
-// port, by contrast, is free again at once, and the test's own servers may get it). host is an
-// IP address ("" is 127.0.0.1); where it cannot be bound here the test is skipped. Unix only:
-// elsewhere the test is skipped.
+// with a reset, until tb's cleanup closes it. While it is held no other socket binds the same
+// address and port, so the test's own servers cannot get it (a FreePort port, by contrast, is
+// free again at once). On the BSDs and macOS a wildcard listener with SO_REUSEADDR (Go sets it)
+// may still bind 0.0.0.0 or [::] on that port, but a connect to host:port goes to the held
+// socket and is refused all the same. DeadAddr dials the address once and skips the test where
+// that connect is not refused (a system that binds foreign addresses). host is an IP address
+// ("" is 127.0.0.1); where it cannot be bound here the test is skipped. Unix only: elsewhere
+// the test is skipped.
 func DeadAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "dead address", host)
-	return hostPort(ip, socketPort(tb, "dead address", fd))
+	addr := hostPort(ip, socketPort(tb, "dead address", fd))
+	c, err := net.DialTimeout("tcp", addr, deadProbe)
+	if err == nil {
+		_ = c.Close()
+		tb.Skipf("dead address: a connect to %s is not refused here", addr)
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		tb.Skipf("dead address: a connect to %s is not refused here: %v", addr, err)
+	}
+	return addr
 }
 
 // BlackholeAddr returns "host:port" where a connect hangs: nothing answers it, as with a host
@@ -39,7 +56,8 @@ func DeadAddr(tb testing.TB, host string) string {
 // queue with probe connects (held until tb's cleanup): once at least one has connected and the
 // next two in a row time out (500 ms each, so a call takes about a second), the queue is full
 // and further connects hang. A probe that connects after a timeout shows the queue was not full
-// yet and the count starts again. The test is skipped where this cannot be shown: a connect to
+// yet and the count starts again. The probes do not follow NNTP_TEST_DEADLINE: a call takes about
+// a second, at most 16 probes (8 s). The test is skipped where this cannot be shown: a connect to
 // the full queue is answered or refused (FreeBSD resets it), the first probe times out with
 // none connected, or 16 probes pass without the proof; and where host (an IP address, "" is
 // 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is skipped.
@@ -76,6 +94,11 @@ func BlackholeAddr(tb testing.TB, host string) string {
 	tb.Skipf("blackhole address: %d connects to %s gave no proof of a full queue (%d connected)",
 		blackholeProbes, addr, connected)
 	return ""
+}
+
+// hostPort joins ip and port for a dial.
+func hostPort(ip net.IP, port int) string {
+	return net.JoinHostPort(ip.String(), strconv.Itoa(port))
 }
 
 // boundSocket returns a TCP socket bound to port 0 of host, closed by tb's cleanup, and the

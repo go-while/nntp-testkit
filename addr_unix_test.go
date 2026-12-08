@@ -30,23 +30,6 @@ func (c *cleanupTB) runCleanups() {
 	c.fns = nil
 }
 
-// noSkipTB fails the test where a helper would skip it: for cases where skipping would hide a
-// broken helper. It runs on the test goroutine.
-type noSkipTB struct{ testing.TB }
-
-func (n noSkipTB) Skip(args ...any) {
-	n.Helper()
-	n.Fatal(append([]any{"would skip:"}, args...)...)
-}
-func (n noSkipTB) Skipf(format string, args ...any) {
-	n.Helper()
-	n.Fatalf("would skip: "+format, args...)
-}
-func (n noSkipTB) SkipNow() {
-	n.Helper()
-	n.Fatal("would skip")
-}
-
 // addrHelpers are the two helpers that take a host and hold a socket.
 var addrHelpers = map[string]func(testing.TB, string) string{
 	"DeadAddr":      DeadAddr,
@@ -84,6 +67,34 @@ func TestDeadAddr(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDeadAddrWildcardListener: a wildcard listener on the port of a DeadAddr either cannot
+// bind (Linux) or binds next to it (the BSDs, macOS: Go sets SO_REUSEADDR); either way a connect
+// to the DeadAddr is still refused, as its doc says.
+func TestDeadAddrWildcardListener(t *testing.T) {
+	addr := DeadAddr(t, "")
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", port))
+	if err != nil {
+		t.Logf("%s: no wildcard listener on port %s next to DeadAddr: %v", runtime.GOOS, port, err)
+		return
+	}
+	defer func() { _ = l.Close() }()
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err == nil {
+		_ = c.Close()
+		t.Fatalf("with a wildcard listener on port %s, a dial to %s connected", port, addr)
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatalf("with a wildcard listener on port %s, dial %s: %v, want connection refused",
+			port, addr, err)
+	}
+	t.Logf("%s: a wildcard listener shares port %s; a dial to %s is still refused",
+		runtime.GOOS, port, addr)
 }
 
 // TestBoundSocketCleanup: the cleanup of the socket behind DeadAddr and BlackholeAddr closes it.
@@ -145,14 +156,35 @@ func TestBlackholeAddrShortDeadline(t *testing.T) {
 	blackholeCase(t, "")
 }
 
+// blackholeTries is how often blackholeCase asks for an address where it must get one: a
+// first probe delayed past 500 ms on a loaded host skips once, three in a row is no load.
+const blackholeTries = 3
+
 // blackholeCase gets a BlackholeAddr of host and checks that a 300ms dial to it times out.
+// Where strictBlackhole holds, a skip in every one of blackholeTries attempts fails the test:
+// it would hide a broken helper.
 func blackholeCase(t *testing.T, host string) {
 	t.Helper()
-	var tb testing.TB = t
+	var addr string
 	if strictBlackhole(host) {
-		tb = noSkipTB{t}
+		var skips []string
+		for range blackholeTries {
+			s := &skipTB{TB: t}
+			var got string
+			msg := s.run(func(tb testing.TB) { got = BlackholeAddr(tb, host) })
+			if msg == "" {
+				addr = got
+				break
+			}
+			skips = append(skips, msg)
+		}
+		if addr == "" {
+			t.Fatalf("BlackholeAddr(%q) gave no address on Linux in %d tries: %s",
+				host, blackholeTries, strings.Join(skips, "; "))
+		}
+	} else {
+		addr = BlackholeAddr(t, host)
 	}
-	addr := BlackholeAddr(tb, host)
 	if h, _, err := net.SplitHostPort(addr); err != nil || h != hostOf(host) {
 		t.Fatalf("BlackholeAddr(%q) = %q, want an address of %s", host, addr, hostOf(host))
 	}
