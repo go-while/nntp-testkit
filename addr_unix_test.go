@@ -94,6 +94,22 @@ func TestDeadAddr(t *testing.T) {
 	}
 }
 
+// TestDeadAddrShortDeadline: a tiny NNTP_TEST_DEADLINE does not cut DeadAddr's check dial short.
+// A dial that gave up after 1ns would never see the refusal, and DeadAddr would skip although
+// it works.
+func TestDeadAddrShortDeadline(t *testing.T) {
+	t.Setenv(EnvDeadline, "1ns")
+	addr := deadAddrFor(t, "")
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err == nil {
+		_ = c.Close()
+		t.Fatalf("a dial to %s connected", addr)
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatalf("dial %s: %v, want connection refused", addr, err)
+	}
+}
+
 // TestDeadAddrWildcardListener: a wildcard listener on the port of a DeadAddr either cannot
 // bind ("address in use", Linux) or binds next to it (FreeBSD: Go sets SO_REUSEADDR); either way
 // a connect to the DeadAddr is still refused, as its doc says.
@@ -188,10 +204,16 @@ func TestBlackholeAddrShortDeadline(t *testing.T) {
 // that a first probe delayed by load on one try does not leave the test without an address.
 const blackholeTries = 3
 
+// blackholeLate is how long a "none connected" skip must have taken to count as load: the
+// first probe waits blackholeProbe (500 ms) before it times out, so a quicker one gave up early.
+const blackholeLate = 400 * time.Millisecond
+
 // blackholeCase gets a BlackholeAddr of host and checks that a 300ms dial to it times out.
-// Where strictBlackhole holds, a skip for a reason load cannot cause (a connect to the full
-// queue answered or refused, no proof in 16 probes) fails the test: it shows a broken helper.
-// A first probe delayed past 500 ms in every try is load, and skips.
+// Where strictBlackhole holds, a skip that shows a broken helper fails the test: a probe refused
+// or reset, no proof in 16 probes, or a "none connected" that came back before the first probe
+// could have waited its 500 ms (a probe cut short, e.g. by NNTP_TEST_DEADLINE). A first probe
+// that waited and timed out, or a probe that failed for want of a descriptor or port, is the
+// host: if every try ends so, the test skips.
 func blackholeCase(t *testing.T, host string) {
 	t.Helper()
 	var addr string
@@ -200,18 +222,26 @@ func blackholeCase(t *testing.T, host string) {
 		for range blackholeTries {
 			s := &skipTB{TB: t}
 			var got string
+			start := time.Now()
 			msg := s.run(func(tb testing.TB) { got = BlackholeAddr(tb, host) })
+			took := time.Since(start)
 			if msg == "" {
 				addr = got
 				break
 			}
-			if !strings.Contains(msg, blackholeNoneConnected) {
+			switch {
+			case strings.Contains(msg, blackholeNoneConnected) && took < blackholeLate:
+				t.Fatalf("BlackholeAddr(%q) on Linux gave up after %v, before its first probe "+
+					"could time out: %s", host, took, msg)
+			case strings.Contains(msg, blackholeNoneConnected),
+				strings.Contains(msg, blackholeDialFailed):
+				skips = append(skips, msg)
+			default:
 				t.Fatalf("BlackholeAddr(%q) on Linux: %s", host, msg)
 			}
-			skips = append(skips, msg)
 		}
 		if addr == "" {
-			t.Skipf("BlackholeAddr(%q): the first probe was late in all %d tries (load?): %s",
+			t.Skipf("BlackholeAddr(%q): the host got in the way in all %d tries (load?): %s",
 				host, blackholeTries, strings.Join(skips, "; "))
 		}
 	} else {
