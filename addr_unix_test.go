@@ -47,8 +47,9 @@ func hostOf(host string) string {
 // strictDeadAddr reports whether deadAddrFor checks DeadAddr's skips for host: IPv4 loopback on
 // the systems the kit runs on, where a connect to a bound socket that does not listen is refused
 // unless the host gets in the way (a firewall that drops resets). There a skip for "answered" or
-// for a check dial cut short would hide a broken helper; deadAddrFor fails on those and lets
-// the host's skips through.
+// for a check dial cut short would hide a broken helper; deadAddrFor fails on those and on any
+// other skip, and skips only for a check dial that waited its 2 s without an answer or failed in
+// another way.
 func strictDeadAddr(host string) bool {
 	switch runtime.GOOS {
 	case "linux", "freebsd", "darwin":

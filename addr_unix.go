@@ -59,10 +59,10 @@ const (
 // socket and is refused (TestDeadAddrWildcardListener checks this on the systems it runs on).
 // DeadAddr dials the address once (within 2 s, not bounded by NNTP_TEST_DEADLINE) and skips the
 // test where that connect is not refused (a system that binds foreign addresses, a firewall that
-// drops resets on loopback). host is an IP address ("" is 127.0.0.1), returned in its plain form
-// (::ffff:127.0.0.1 comes back as 127.0.0.1); a name, an address with a zone and the unspecified
-// addresses (0.0.0.0, ::) fail tb, and where host cannot be bound here the test is skipped. Unix
-// only: elsewhere the test is skipped.
+// drops resets on loopback). host is an IP address ("" is 127.0.0.1), and the returned address
+// names it in its plain form (::ffff:127.0.0.1 gives "127.0.0.1:port"); a name, an address with a
+// zone and the unspecified addresses (0.0.0.0, ::) fail tb, and where host cannot be bound here
+// the test is skipped. Unix only: elsewhere the test is skipped.
 func DeadAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "dead address", host)
