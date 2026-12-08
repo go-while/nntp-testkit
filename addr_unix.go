@@ -59,8 +59,10 @@ const (
 // socket and is refused (TestDeadAddrWildcardListener checks this on the systems it runs on).
 // DeadAddr dials the address once (within 2 s, not bounded by NNTP_TEST_DEADLINE) and skips the
 // test where that connect is not refused (a system that binds foreign addresses, a firewall that
-// drops resets on loopback). host is an IP address ("" is 127.0.0.1); where it cannot be bound
-// here the test is skipped. Unix only: elsewhere the test is skipped.
+// drops resets on loopback). host is an IP address ("" is 127.0.0.1), returned in its plain form
+// (::ffff:127.0.0.1 comes back as 127.0.0.1); a name, an address with a zone and the unspecified
+// addresses (0.0.0.0, ::) fail tb, and where host cannot be bound here the test is skipped. Unix
+// only: elsewhere the test is skipped.
 func DeadAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "dead address", host)
@@ -90,8 +92,9 @@ func DeadAddr(tb testing.TB, host string) string {
 // follow NNTP_TEST_DEADLINE: a call takes about a second, at most 16 probes (8 s). The test is
 // skipped where this cannot be shown: a connect to the full queue is refused or reset (FreeBSD
 // resets it), the first probe times out with none connected, a probe fails in another way (no free
-// descriptor or port), or 16 probes pass without the proof; and where host (an IP address, "" is
-// 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is skipped.
+// descriptor or port), or 16 probes pass without the proof; and where host cannot be bound here.
+// host is taken as by DeadAddr: an IP address ("" is 127.0.0.1) in its plain form; a name, a zone
+// and 0.0.0.0 or :: fail tb. Unix only: elsewhere the test is skipped.
 func BlackholeAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "blackhole address", host)
