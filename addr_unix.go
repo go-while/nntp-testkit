@@ -10,12 +10,16 @@ import (
 	"time"
 )
 
-// blackholeProbe is how long BlackholeAddr waits for one probe connect before it takes the
-// address as one where connects hang.
+// blackholeProbe is how long BlackholeAddr waits for one probe connect. It is fixed, not
+// Deadline(): a probe cut short by a small NNTP_TEST_DEADLINE would prove nothing.
 const blackholeProbe = 500 * time.Millisecond
 
 // blackholeProbes is how many probe connects BlackholeAddr tries before it skips the test.
 const blackholeProbes = 16
+
+// blackholeTimeouts is how many probes in a row must time out, after one connected, before
+// BlackholeAddr takes the queue as full.
+const blackholeTimeouts = 2
 
 // DeadAddr returns "host:port" where a connect is refused at once, for the error path of a
 // client: the port is bound to a socket that never listens, so the kernel answers each connect
@@ -32,11 +36,13 @@ func DeadAddr(tb testing.TB, host string) string {
 // BlackholeAddr returns "host:port" where a connect hangs: nothing answers it, as with a host
 // that is down or a firewall that drops packets, so only the client's own connect timeout ends
 // it. The socket listens with a backlog of 0, never accepts, and BlackholeAddr fills its accept
-// queue with probe connects (held until tb's cleanup) until one times out (after 500 ms, or
-// Deadline() when that is shorter): then the next connects hang too. Where they do not (a
-// connect to the full queue is answered or refused) the test is skipped, as it is when host
-// (an IP address, "" is 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is
-// skipped.
+// queue with probe connects (held until tb's cleanup): once at least one has connected and the
+// next two in a row time out (500 ms each, so a call takes about a second), the queue is full
+// and further connects hang. A probe that connects after a timeout shows the queue was not full
+// yet and the count starts again. The test is skipped where this cannot be shown: a connect to
+// the full queue is answered or refused (the BSDs answer from their SYN cache), the first probe
+// times out with none connected, or 16 probes pass without the proof; and where host (an IP
+// address, "" is 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is skipped.
 func BlackholeAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "blackhole address", host)
@@ -44,25 +50,38 @@ func BlackholeAddr(tb testing.TB, host string) string {
 		tb.Fatalf("blackhole address: listen: %v", err)
 	}
 	addr := hostPort(ip, socketPort(tb, "blackhole address", fd))
-	wait := min(blackholeProbe, Deadline())
+	connected, timeouts := 0, 0
 	for range blackholeProbes {
-		c, err := net.DialTimeout("tcp", addr, wait)
+		c, err := net.DialTimeout("tcp", addr, blackholeProbe)
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {
-			return addr
+			if connected == 0 {
+				tb.Skipf("blackhole address: the first connect to %s timed out with none connected, "+
+					"so the queue cannot be shown full", addr)
+			}
+			timeouts++
+			if timeouts == blackholeTimeouts {
+				return addr
+			}
+			continue
 		}
 		if err != nil {
-			tb.Skipf("blackhole address: a connect to a full accept queue fails here instead of hanging: %v", err)
+			tb.Skipf("blackhole address: a connect to a full accept queue fails here instead of "+
+				"hanging: %v", err)
 		}
 		tb.Cleanup(func() { _ = c.Close() })
+		connected++
+		timeouts = 0
 	}
-	tb.Skipf("blackhole address: %d connects to a full accept queue all succeeded here", blackholeProbes)
+	tb.Skipf("blackhole address: %d connects to %s gave no proof of a full queue (%d connected)",
+		blackholeProbes, addr, connected)
 	return ""
 }
 
 // boundSocket returns a TCP socket bound to port 0 of host, closed by tb's cleanup, and the
 // address. Without SO_REUSEADDR no other socket can bind the same address and port while it
-// is open. An address this system cannot bind skips the test; what names the caller.
+// is open. An address this system cannot bind skips the test; what is the caller's name for
+// the messages.
 func boundSocket(tb testing.TB, what, host string) (int, net.IP) {
 	tb.Helper()
 	ip := parseHost(tb, what, host)

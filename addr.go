@@ -11,8 +11,9 @@ import (
 // FreePortOn is FreePort for another local address: a TCP port of host (an IP address such as
 // "127.0.0.2" or "::1"; "" is 127.0.0.1) that was free a moment ago and is not in use on 0.0.0.0
 // or [::] either. Where host cannot be bound here (no IPv6, macOS without an alias for
-// 127.0.0.2) the test is skipped with the reason. A host that is no IP address (a name, or an
-// address with a zone) and any other listen error fail tb.
+// 127.0.0.2, an address of another machine) the test is skipped with the reason. A host that is
+// no IP address (a name, an address with a zone), an unspecified address (0.0.0.0, ::), and any
+// other listen error fail tb.
 func FreePortOn(tb testing.TB, host string) int {
 	tb.Helper()
 	ip := parseHost(tb, "free port", host)
@@ -43,7 +44,9 @@ func freePort(tb testing.TB, host string, skip bool) int {
 }
 
 // parseHost returns host as an IP address ("" is 127.0.0.1) and fails tb, naming what, when it
-// is none.
+// is none or the unspecified address: a socket on 0.0.0.0 or :: holds the port on every local
+// address of its family (on Linux with bindv6only=1 not on IPv4), while a dial to it reaches
+// whatever the system maps it to, so the address could not say what was held.
 func parseHost(tb testing.TB, what, host string) net.IP {
 	tb.Helper()
 	if host == "" {
@@ -52,6 +55,10 @@ func parseHost(tb testing.TB, what, host string) net.IP {
 	ip := net.ParseIP(host)
 	if ip == nil {
 		tb.Fatalf("%s: %q is not an IP address", what, host)
+	}
+	if ip.IsUnspecified() {
+		tb.Fatalf("%s: %q is the unspecified address; name a local one such as 127.0.0.1 or ::1",
+			what, host)
 	}
 	return ip
 }
