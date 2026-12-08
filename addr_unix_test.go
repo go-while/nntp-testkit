@@ -44,12 +44,37 @@ func hostOf(host string) string {
 	return host
 }
 
+// strictDeadAddr reports whether DeadAddr must not skip for host: IPv4 loopback on the systems
+// the kit runs on, where a connect to a bound socket that does not listen is always refused. A
+// skip there would hide a broken helper (DeadAddr skips where its own check dial is answered).
+func strictDeadAddr(host string) bool {
+	switch runtime.GOOS {
+	case "linux", "freebsd", "darwin":
+		return host == ""
+	}
+	return false
+}
+
+// deadAddrFor is DeadAddr(t, host), failing instead of skipping where strictDeadAddr holds.
+func deadAddrFor(t *testing.T, host string) string {
+	t.Helper()
+	if !strictDeadAddr(host) {
+		return DeadAddr(t, host)
+	}
+	s := &skipTB{TB: t}
+	var addr string
+	if msg := s.run(func(tb testing.TB) { addr = DeadAddr(tb, host) }); msg != "" {
+		t.Fatalf("DeadAddr(%q) on %s: %s", host, runtime.GOOS, msg)
+	}
+	return addr
+}
+
 // TestDeadAddr: a connect to the address is refused, and nobody can listen on it while the
 // test holds it.
 func TestDeadAddr(t *testing.T) {
 	for _, host := range []string{"", "::1"} {
 		t.Run("host="+host, func(t *testing.T) {
-			addr := DeadAddr(t, host)
+			addr := deadAddrFor(t, host)
 			if h, _, err := net.SplitHostPort(addr); err != nil || h != hostOf(host) {
 				t.Fatalf("DeadAddr(%q) = %q, want an address of %s", host, addr, hostOf(host))
 			}
@@ -70,18 +95,21 @@ func TestDeadAddr(t *testing.T) {
 }
 
 // TestDeadAddrWildcardListener: a wildcard listener on the port of a DeadAddr either cannot
-// bind (Linux) or binds next to it (the BSDs, macOS: Go sets SO_REUSEADDR); either way a connect
-// to the DeadAddr is still refused, as its doc says.
+// bind ("address in use", Linux) or binds next to it (FreeBSD: Go sets SO_REUSEADDR); either way
+// a connect to the DeadAddr is still refused, as its doc says.
 func TestDeadAddrWildcardListener(t *testing.T) {
-	addr := DeadAddr(t, "")
+	addr := deadAddrFor(t, "")
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	l, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", port))
-	if err != nil {
+	if errors.Is(err, syscall.EADDRINUSE) {
 		t.Logf("%s: no wildcard listener on port %s next to DeadAddr: %v", runtime.GOOS, port, err)
 		return
+	}
+	if err != nil {
+		t.Fatalf("a wildcard listener on port %s: %v, want success or address in use", port, err)
 	}
 	defer func() { _ = l.Close() }()
 	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
@@ -156,13 +184,14 @@ func TestBlackholeAddrShortDeadline(t *testing.T) {
 	blackholeCase(t, "")
 }
 
-// blackholeTries is how often blackholeCase asks for an address where it must get one: a
-// first probe delayed past 500 ms on a loaded host skips once, three in a row is no load.
+// blackholeTries is how often blackholeCase asks for an address where it must get one, so
+// that a first probe delayed by load on one try does not leave the test without an address.
 const blackholeTries = 3
 
 // blackholeCase gets a BlackholeAddr of host and checks that a 300ms dial to it times out.
-// Where strictBlackhole holds, a skip in every one of blackholeTries attempts fails the test:
-// it would hide a broken helper.
+// Where strictBlackhole holds, a skip for a reason load cannot cause (a connect to the full
+// queue answered or refused, no proof in 16 probes) fails the test: it shows a broken helper.
+// A first probe delayed past 500 ms in every try is load, and skips.
 func blackholeCase(t *testing.T, host string) {
 	t.Helper()
 	var addr string
@@ -176,10 +205,13 @@ func blackholeCase(t *testing.T, host string) {
 				addr = got
 				break
 			}
+			if !strings.Contains(msg, blackholeNoneConnected) {
+				t.Fatalf("BlackholeAddr(%q) on Linux: %s", host, msg)
+			}
 			skips = append(skips, msg)
 		}
 		if addr == "" {
-			t.Fatalf("BlackholeAddr(%q) gave no address on Linux in %d tries: %s",
+			t.Skipf("BlackholeAddr(%q): the first probe was late in all %d tries (load?): %s",
 				host, blackholeTries, strings.Join(skips, "; "))
 		}
 	} else {

@@ -11,8 +11,9 @@ import (
 	"testing"
 )
 
-// skipTB records Skipf (and Fatalf) instead of acting on them and ends the calling goroutine,
-// like fatalTB; run calls fn on its own goroutine and returns "skip: ..." or "fatal: ...".
+// skipTB records Skip, Skipf, SkipNow and Fatalf instead of acting on them and ends the
+// calling goroutine, like fatalTB; run calls fn on its own goroutine and returns "skip: ..." or
+// "fatal: ..." ("" when fn returned).
 type skipTB struct {
 	testing.TB
 	msg string
@@ -21,6 +22,14 @@ type skipTB struct {
 func (s *skipTB) Helper() {}
 func (s *skipTB) Skipf(format string, args ...any) {
 	s.msg = "skip: " + fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+func (s *skipTB) Skip(args ...any) {
+	s.msg = "skip: " + fmt.Sprint(args...)
+	runtime.Goexit()
+}
+func (s *skipTB) SkipNow() {
+	s.msg = "skip"
 	runtime.Goexit()
 }
 func (s *skipTB) Fatalf(format string, args ...any) {
