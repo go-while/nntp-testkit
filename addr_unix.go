@@ -22,24 +22,35 @@ const blackholeProbes = 16
 // BlackholeAddr takes the queue as full.
 const blackholeTimeouts = 2
 
-// deadProbe bounds DeadAddr's own check dial; a refusal on a local address comes at once.
+// deadProbe bounds DeadAddr's own check dial (or Deadline() when that is shorter); a refusal on
+// a local address comes at once.
 const deadProbe = 2 * time.Second
+
+// The reasons BlackholeAddr gives when it skips. Only blackholeNoneConnected can come from load
+// (a first probe delayed past 500 ms); the others mean a connect to the full queue was answered
+// or refused, which on Linux shows a broken helper. The kit's own tests tell them apart.
+const (
+	blackholeNoneConnected = "timed out with none connected"
+	blackholeNotHanging    = "fails here instead of hanging"
+	blackholeNoProof       = "gave no proof of a full queue"
+)
 
 // DeadAddr returns "host:port" where a connect is refused at once, for the error path of a
 // client: the port is bound to a socket that never listens, so the kernel answers each connect
 // with a reset, until tb's cleanup closes it. While it is held no other socket binds the same
 // address and port, so the test's own servers cannot get it (a FreePort port, by contrast, is
-// free again at once). On the BSDs and macOS a wildcard listener with SO_REUSEADDR (Go sets it)
-// may still bind 0.0.0.0 or [::] on that port, but a connect to host:port goes to the held
-// socket and is refused all the same. DeadAddr dials the address once and skips the test where
-// that connect is not refused (a system that binds foreign addresses). host is an IP address
-// ("" is 127.0.0.1); where it cannot be bound here the test is skipped. Unix only: elsewhere
-// the test is skipped.
+// free again at once). Some systems still let a wildcard listener with SO_REUSEADDR (Go sets it)
+// bind 0.0.0.0 on that port: Linux does not, FreeBSD does, and there a connect to host:port
+// still goes to the held socket and is refused (TestDeadAddrWildcardListener checks this on the
+// systems it runs on). DeadAddr dials the address once (within 2 s, or Deadline() when that is
+// shorter) and skips the test where that connect is not refused (a system that binds foreign
+// addresses). host is an IP address ("" is 127.0.0.1); where it cannot be bound here the test
+// is skipped. Unix only: elsewhere the test is skipped.
 func DeadAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "dead address", host)
 	addr := hostPort(ip, socketPort(tb, "dead address", fd))
-	c, err := net.DialTimeout("tcp", addr, deadProbe)
+	c, err := net.DialTimeout("tcp", addr, min(deadProbe, Deadline()))
 	if err == nil {
 		_ = c.Close()
 		tb.Skipf("dead address: a connect to %s is not refused here", addr)
@@ -74,8 +85,8 @@ func BlackholeAddr(tb testing.TB, host string) string {
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {
 			if connected == 0 {
-				tb.Skipf("blackhole address: the first connect to %s timed out with none connected, "+
-					"so the queue cannot be shown full", addr)
+				tb.Skipf("blackhole address: the first connect to %s %s, so the queue cannot be "+
+					"shown full", addr, blackholeNoneConnected)
 			}
 			timeouts++
 			if timeouts == blackholeTimeouts {
@@ -84,15 +95,14 @@ func BlackholeAddr(tb testing.TB, host string) string {
 			continue
 		}
 		if err != nil {
-			tb.Skipf("blackhole address: a connect to a full accept queue fails here instead of "+
-				"hanging: %v", err)
+			tb.Skipf("blackhole address: a connect to a full accept queue %s: %v", blackholeNotHanging, err)
 		}
 		tb.Cleanup(func() { _ = c.Close() })
 		connected++
 		timeouts = 0
 	}
-	tb.Skipf("blackhole address: %d connects to %s gave no proof of a full queue (%d connected)",
-		blackholeProbes, addr, connected)
+	tb.Skipf("blackhole address: %d connects to %s %s (%d connected)",
+		blackholeProbes, addr, blackholeNoProof, connected)
 	return ""
 }
 
