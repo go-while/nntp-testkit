@@ -93,21 +93,11 @@ func (e *pollTimeout) Unwrap() error { return e.err }
 // prefer handing a server a listener (or ":0" and reading its address back) when it can take
 // one; FreePort is for a server that must be told its port in advance. A port that something
 // else already uses on 0.0.0.0 or [::] is skipped (see wildcardFree). A listen error fails tb.
+// FreePortOn picks a port of another local address; DeadAddr and BlackholeAddr give addresses
+// where a connect is refused or hangs.
 func FreePort(tb testing.TB) int {
 	tb.Helper()
-	for range freePortTries {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			tb.Fatalf("free port: %v", err)
-		}
-		port := l.Addr().(*net.TCPAddr).Port
-		_ = l.Close()
-		if wildcardFree(port) {
-			return port
-		}
-	}
-	tb.Fatalf("free port: %d ports of 127.0.0.1 were all in use on 0.0.0.0 or [::]", freePortTries)
-	return 0
+	return freePort(tb, "127.0.0.1", false)
 }
 
 // freePortTries is how many ports FreePort tries before it gives up.
