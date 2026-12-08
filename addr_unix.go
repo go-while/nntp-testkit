@@ -27,6 +27,16 @@ const blackholeTimeouts = 2
 // working DeadAddr.
 const deadProbe = 2 * time.Second
 
+// The reasons DeadAddr gives when its check dial is not refused, which the kit's own tests tell
+// apart: deadAnswered (the connect succeeded: something listens) shows a broken helper;
+// deadNoAnswer (no reply within deadProbe: a firewall that drops resets, or a dial cut short)
+// and deadFailed (another error) come from the host.
+const (
+	deadAnswered = "was answered instead of refused"
+	deadNoAnswer = "got no answer"
+	deadFailed   = "failed instead of being refused"
+)
+
 // The reasons BlackholeAddr gives when it skips, which the kit's own tests tell apart:
 // blackholeNoneConnected (the first probe timed out after its full 500 ms: load, or a system
 // that queues nothing) and blackholeDialFailed (a probe failed in another way, such as no free
@@ -48,22 +58,27 @@ const (
 // that port: Linux does not, FreeBSD does, and there a connect to host:port still goes to the held
 // socket and is refused (TestDeadAddrWildcardListener checks this on the systems it runs on).
 // DeadAddr dials the address once (within 2 s, not bounded by NNTP_TEST_DEADLINE) and skips the
-// test where that connect is not refused (a system that binds foreign addresses). host is an IP
-// address ("" is 127.0.0.1); where it cannot be bound here the test is skipped. Unix only:
-// elsewhere the test is skipped.
+// test where that connect is not refused (a system that binds foreign addresses, a firewall that
+// drops resets on loopback). host is an IP address ("" is 127.0.0.1); where it cannot be bound
+// here the test is skipped. Unix only: elsewhere the test is skipped.
 func DeadAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "dead address", host)
 	addr := hostPort(ip, socketPort(tb, "dead address", fd))
 	c, err := net.DialTimeout("tcp", addr, deadProbe)
-	if err == nil {
+	var ne net.Error
+	switch {
+	case err == nil:
 		_ = c.Close()
-		tb.Skipf("dead address: a connect to %s is not refused here", addr)
+		tb.Skipf("dead address: a connect to %s %s", addr, deadAnswered)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return addr
+	case errors.As(err, &ne) && ne.Timeout():
+		tb.Skipf("dead address: a connect to %s %s within %v: %v", addr, deadNoAnswer, deadProbe, err)
+	default:
+		tb.Skipf("dead address: a connect to %s %s: %v", addr, deadFailed, err)
 	}
-	if !errors.Is(err, syscall.ECONNREFUSED) {
-		tb.Skipf("dead address: a connect to %s is not refused here: %v", addr, err)
-	}
-	return addr
+	return ""
 }
 
 // BlackholeAddr returns "host:port" where a connect hangs: nothing answers it, as with a host that

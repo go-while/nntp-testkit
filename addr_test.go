@@ -17,6 +17,25 @@ import (
 type skipTB struct {
 	testing.TB
 	msg string
+	own bool     // keep the cleanups registered through it in fns instead of passing them on
+	fns []func() // with own: the kept cleanups
+}
+
+// Cleanup passes f on to the test, or with own keeps it for runCleanups.
+func (s *skipTB) Cleanup(f func()) {
+	if !s.own {
+		s.TB.Cleanup(f)
+		return
+	}
+	s.fns = append(s.fns, f)
+}
+
+// runCleanups runs the kept cleanups last-in first-out, as testing does, once.
+func (s *skipTB) runCleanups() {
+	for i := len(s.fns) - 1; i >= 0; i-- {
+		s.fns[i]()
+	}
+	s.fns = nil
 }
 
 func (s *skipTB) Helper() {}

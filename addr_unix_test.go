@@ -55,7 +55,15 @@ func strictDeadAddr(host string) bool {
 	return false
 }
 
-// deadAddrFor is DeadAddr(t, host), failing instead of skipping where strictDeadAddr holds.
+// deadLate is how long a "no answer" skip of DeadAddr must have taken to count as the host (a
+// firewall that drops resets): its check dial waits deadProbe (2 s), so a quicker one was cut
+// short.
+const deadLate = 1500 * time.Millisecond
+
+// deadAddrFor is DeadAddr(t, host). Where strictDeadAddr holds, a skip that shows a broken
+// helper fails the test: the check dial answered, or it gave up on "no answer" before it could
+// have waited its 2 s. A dial that waited and got no answer (a firewall that drops resets on
+// loopback) or failed in another way is the host, and skips.
 func deadAddrFor(t *testing.T, host string) string {
 	t.Helper()
 	if !strictDeadAddr(host) {
@@ -63,10 +71,23 @@ func deadAddrFor(t *testing.T, host string) string {
 	}
 	s := &skipTB{TB: t}
 	var addr string
-	if msg := s.run(func(tb testing.TB) { addr = DeadAddr(tb, host) }); msg != "" {
+	start := time.Now()
+	msg := s.run(func(tb testing.TB) { addr = DeadAddr(tb, host) })
+	took := time.Since(start)
+	switch {
+	case msg == "":
+		return addr
+	case strings.Contains(msg, deadAnswered):
+		t.Fatalf("DeadAddr(%q) on %s: %s", host, runtime.GOOS, msg)
+	case strings.Contains(msg, deadNoAnswer) && took < deadLate:
+		t.Fatalf("DeadAddr(%q) on %s gave up after %v, before its check dial could wait %v: %s",
+			host, runtime.GOOS, took, deadProbe, msg)
+	case strings.Contains(msg, deadNoAnswer), strings.Contains(msg, deadFailed):
+		t.Skipf("DeadAddr(%q): the host got in the way: %s", host, msg)
+	default:
 		t.Fatalf("DeadAddr(%q) on %s: %s", host, runtime.GOOS, msg)
 	}
-	return addr
+	return ""
 }
 
 // TestDeadAddr: a connect to the address is refused, and nobody can listen on it while the
@@ -220,15 +241,17 @@ func blackholeCase(t *testing.T, host string) {
 	if strictBlackhole(host) {
 		var skips []string
 		for range blackholeTries {
-			s := &skipTB{TB: t}
+			s := &skipTB{TB: t, own: true}
 			var got string
 			start := time.Now()
 			msg := s.run(func(tb testing.TB) { got = BlackholeAddr(tb, host) })
 			took := time.Since(start)
 			if msg == "" {
+				t.Cleanup(s.runCleanups) // keep this try's socket and probes until the test ends
 				addr = got
 				break
 			}
+			s.runCleanups() // a skipped try frees its socket and probes before the next one
 			switch {
 			case strings.Contains(msg, blackholeNoneConnected) && took < blackholeLate:
 				t.Fatalf("BlackholeAddr(%q) on Linux gave up after %v, before its first probe "+
