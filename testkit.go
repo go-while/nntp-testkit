@@ -9,7 +9,8 @@
 // be told one (FreePortOn on another local address), DeadAddr and BlackholeAddr give addresses
 // where a connect is refused or hangs, Listening probes whether something accepts connections
 // on an address, and ShortTempDir makes a temporary directory whose path is short enough for a
-// unix-domain socket (MaxSocketPath, SocketPathFits; t.TempDir() often is not).
+// unix-domain socket (MaxSocketPath, SocketPathFits; t.TempDir() often is not). KnownBug marks a
+// test that shows a known open bug: skipped unless NNTP_TEST_KNOWN_BUGS=fail.
 package testkit
 
 import (
