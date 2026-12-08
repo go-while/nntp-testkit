@@ -40,9 +40,9 @@ func DeadAddr(tb testing.TB, host string) string {
 // next two in a row time out (500 ms each, so a call takes about a second), the queue is full
 // and further connects hang. A probe that connects after a timeout shows the queue was not full
 // yet and the count starts again. The test is skipped where this cannot be shown: a connect to
-// the full queue is answered or refused (the BSDs answer from their SYN cache), the first probe
-// times out with none connected, or 16 probes pass without the proof; and where host (an IP
-// address, "" is 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is skipped.
+// the full queue is answered or refused (FreeBSD resets it), the first probe times out with
+// none connected, or 16 probes pass without the proof; and where host (an IP address, "" is
+// 127.0.0.1) cannot be bound here. Unix only: elsewhere the test is skipped.
 func BlackholeAddr(tb testing.TB, host string) string {
 	tb.Helper()
 	fd, ip := boundSocket(tb, "blackhole address", host)
