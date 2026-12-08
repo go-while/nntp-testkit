@@ -25,9 +25,10 @@ const DefaultDeadline = 60 * time.Second
 const EnvDeadline = "NNTP_TEST_DEADLINE"
 
 // Deadline returns the hang guard of the kit: the outer bound of every blocking step (dial,
-// read, write, waits). It only stops a hung test; a passing test never waits on it. It is
-// NNTP_TEST_DEADLINE when that is a positive duration, else DefaultDeadline. Each package also
-// accepts an explicit deadline per server or connection, which wins over this default.
+// read, write, waits; BlackholeAddr's fixed probes are the one exception, see there). It only
+// stops a hung test; a passing test never waits on it. It is NNTP_TEST_DEADLINE when that is a
+// positive duration, else DefaultDeadline. Each package also accepts an explicit deadline per
+// server or connection, which wins over this default.
 func Deadline() time.Duration {
 	return deadlineFromEnv(os.Getenv(EnvDeadline), DefaultDeadline)
 }

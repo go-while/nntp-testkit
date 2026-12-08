@@ -3,7 +3,6 @@ package testkit
 import (
 	"errors"
 	"net"
-	"strconv"
 	"syscall"
 	"testing"
 )
@@ -11,9 +10,9 @@ import (
 // FreePortOn is FreePort for another local address: a TCP port of host (an IP address such as
 // "127.0.0.2" or "::1"; "" is 127.0.0.1) that was free a moment ago and is not in use on 0.0.0.0
 // or [::] either. Where host cannot be bound here (no IPv6, macOS without an alias for
-// 127.0.0.2, an address of another machine) the test is skipped with the reason. A host that is
-// no IP address (a name, an address with a zone), an unspecified address (0.0.0.0, ::), and any
-// other listen error fail tb.
+// 127.0.0.2, an address of another machine) the test is skipped with the reason; this needs the
+// Unix error codes, so on Windows such a host fails tb. A host that is no IP address (a name, an
+// address with a zone), an unspecified address (0.0.0.0, ::), and any other listen error fail tb.
 func FreePortOn(tb testing.TB, host string) int {
 	tb.Helper()
 	ip := parseHost(tb, "free port", host)
@@ -68,9 +67,4 @@ func parseHost(tb testing.TB, what, host string) net.IP {
 func unavailable(err error) bool {
 	return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT) ||
 		errors.Is(err, syscall.EPROTONOSUPPORT)
-}
-
-// hostPort joins ip and port for a dial.
-func hostPort(ip net.IP, port int) string {
-	return net.JoinHostPort(ip.String(), strconv.Itoa(port))
 }
