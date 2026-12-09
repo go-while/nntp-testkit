@@ -100,6 +100,31 @@ func FreePort(tb testing.TB) int {
 	return freePort(tb, "127.0.0.1", false)
 }
 
+// ListenFree returns a TCP listener on a port of 127.0.0.1 that is not in use on 0.0.0.0 or [::]
+// either, and its address ("127.0.0.1:port"); tb's cleanup closes it. Unlike a FreePort port,
+// the port stays bound, so nobody can take it before the server under test has it: hand the
+// listener to an in-process server, or its descriptor to a server binary (File, then
+// proc.Options.ExtraFiles). A port taken between the check and the listen is retried; another
+// listen error fails tb.
+func ListenFree(tb testing.TB) (*net.TCPListener, string) {
+	tb.Helper()
+	for range freePortTries {
+		port := freePort(tb, "127.0.0.1", false)
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if errors.Is(err, syscall.EADDRINUSE) {
+			continue // taken since freePort looked
+		}
+		if err != nil {
+			tb.Fatalf("listen free: %v", err)
+		}
+		tb.Cleanup(func() { _ = l.Close() })
+		return l.(*net.TCPListener), l.Addr().String()
+	}
+	tb.Fatalf("listen free: %d free ports of 127.0.0.1 were all taken before the listen",
+		freePortTries)
+	return nil, ""
+}
+
 // freePortTries is how many ports FreePort tries before it gives up.
 const freePortTries = 100
 

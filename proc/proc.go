@@ -56,6 +56,13 @@ type Options struct {
 	// "-v 200000" ... The process is started through /bin/sh, which sets them and execs Path
 	// (so the PID and the signals stay the binary's). An entry of another form fails tb.
 	Ulimit []string
+
+	// ExtraFiles are open files the process inherits as descriptors 3, 4, ... in this order,
+	// for a server that takes a listening socket it is handed instead of binding a port itself
+	// (from testkit.ListenFree: get the *os.File with File and close the listener). The process
+	// gets its own copies; proc closes these once the start has been tried, so a socket handed
+	// over this way stops accepting when the process exits. To keep one, pass a duplicate.
+	ExtraFiles []*os.File
 }
 
 // ulimitArg is the form of an Options.Ulimit entry.
@@ -137,6 +144,7 @@ func newProcess(tb testing.TB, o Options) *Process {
 	cmd.Dir = p.dir
 	cmd.Env = append(os.Environ(), o.Env...)
 	cmd.Stderr = p.out
+	cmd.ExtraFiles = o.ExtraFiles
 	// Bounds Wait when a grandchild keeps the output pipe open after the process exited.
 	cmd.WaitDelay = p.stopTimeout
 	ownGroup(cmd)
@@ -149,6 +157,7 @@ func newProcess(tb testing.TB, o Options) *Process {
 func (p *Process) start(tb testing.TB) error {
 	tb.Helper()
 	if p.cmd.Path == "" {
+		closeFiles(p.cmd.ExtraFiles)
 		return errors.New("Options.Path is empty")
 	}
 	err := lockedStart(p.cmd, func(err error) {
@@ -160,6 +169,7 @@ func (p *Process) start(tb testing.TB) error {
 		p.waitErr = err
 		close(p.done)
 	})
+	closeFiles(p.cmd.ExtraFiles) // the process has its own copies now, or never will
 	if err != nil {
 		return err
 	}
@@ -170,6 +180,15 @@ func (p *Process) start(tb testing.TB) error {
 		}
 	})
 	return nil
+}
+
+// closeFiles closes the Options.ExtraFiles of a process whose start has been tried.
+func closeFiles(files []*os.File) {
+	for _, f := range files {
+		if f != nil {
+			_ = f.Close()
+		}
+	}
 }
 
 // lockedStart starts cmd and returns the start error; on success cmd.Wait runs on the same

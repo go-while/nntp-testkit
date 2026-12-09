@@ -1,6 +1,7 @@
 // Command echo-server is the test fixture of package proc: a minimal line server that greets
 // with "200 proc-echo ready", answers every line with "500 echo <line>" and QUIT with
-// "205 bye". Without -listen it serves stdin/stdout (inetd style) and exits on stdin EOF.
+// "205 bye". Without -listen or -fd it serves stdin/stdout (inetd style) and exits on stdin EOF;
+// with -fd N it serves the listening socket it inherited as descriptor N.
 // It exits 0 on SIGTERM (unless -ignore-term) and ignores SIGHUP.
 package main
 
@@ -32,6 +33,7 @@ func logf(format string, args ...any) {
 
 func main() {
 	listen := flag.String("listen", "", "TCP listen address (default: serve stdin/stdout)")
+	fd := flag.Int("fd", 0, "serve the listening socket inherited as this descriptor (not -listen)")
 	logPath := flag.String("log", "", "file that receives every command")
 	ignoreTerm := flag.Bool("ignore-term", false, "ignore SIGTERM")
 	flag.Parse()
@@ -58,11 +60,17 @@ func main() {
 
 	fmt.Fprintln(os.Stderr, "started")
 
-	if *listen == "" {
+	if *listen == "" && *fd == 0 {
 		serve(os.Stdin, os.Stdout)
 		os.Exit(0)
 	}
-	ln, err := net.Listen("tcp", *listen)
+	var ln net.Listener
+	var err error
+	if *fd != 0 {
+		ln, err = net.FileListener(os.NewFile(uintptr(*fd), "inherited listener"))
+	} else {
+		ln, err = net.Listen("tcp", *listen)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "listen: %v\n", err)
 		os.Exit(1)

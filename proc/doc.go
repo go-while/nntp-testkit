@@ -43,6 +43,7 @@
 //		LogBytes    int           // cap of each part of the failure dump; 0 = DefaultLogBytes (64 KiB)
 //		Daemonizes  bool          // the first process exits 0 and a daemon stays: StartTCP keeps dialling after that
 //		Ulimit      []string      // "-n 16", "-f 64", ...: limits set by /bin/sh before it execs Path
+//		ExtraFiles  []*os.File    // inherited as fd 3, 4, ...; proc closes them once the start was tried
 //	}
 //	type Process struct { ... }
 //	func StartStdio(tb testing.TB, o Options) *Process // stdin/stdout piped; Conn() is the client side

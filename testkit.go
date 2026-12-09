@@ -1,16 +1,17 @@
-// Package testkit is the root of nntp-testkit: shared NNTP test tools (a scripted or stateful
-// fake server, a strict test client, an external-process runner) for projects that implement or
-// consume NNTP. Only the standard library is used.
+// Package testkit is the root of nntp-testkit: shared NNTP test tools (a scripted or stateful fake
+// server, a strict test client, an external-process runner) for projects that implement or consume
+// NNTP. Only the standard library is used.
 //
 // The sub-packages are client, fakeserver, proc, conformance, yenc, canlock and mailrec. This
 // package holds what they share, the hang guard (Deadline), and small helpers for any test:
 // WaitFor polls a condition within a deadline (WaitForErr one that gives a reason, Poll and
 // PollErr without failing a tb, for t.Cleanup), FreePort picks a TCP port for a server that must
-// be told one (FreePortOn on another local address), DeadAddr and BlackholeAddr give addresses
-// where a connect is refused or hangs, Listening probes whether something accepts connections
-// on an address, and ShortTempDir makes a temporary directory whose path is short enough for a
-// unix-domain socket (MaxSocketPath, SocketPathFits; t.TempDir() often is not). KnownBug marks a
-// test that shows a known open bug: skipped unless NNTP_TEST_KNOWN_BUGS=fail.
+// be told one (FreePortOn on another local address; ListenFree a listener whose port stays bound),
+// DeadAddr and BlackholeAddr give addresses where a connect is refused or hangs, Listening probes
+// whether something accepts connections on an address, and ShortTempDir makes a temporary
+// directory whose path is short enough for a unix-domain socket (MaxSocketPath, SocketPathFits;
+// t.TempDir() often is not). KnownBug marks a test that shows a known open bug: skipped unless
+// NNTP_TEST_KNOWN_BUGS=fail.
 package testkit
 
 import (
