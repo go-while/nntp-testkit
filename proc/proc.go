@@ -56,6 +56,16 @@ type Options struct {
 	// "-v 200000" ... The process is started through /bin/sh, which sets them and execs Path
 	// (so the PID and the signals stay the binary's). An entry of another form fails tb.
 	Ulimit []string
+
+	// ExtraFiles are open files the process inherits as descriptors 3, 4, ... in this order,
+	// for a server that takes a listening socket it is handed instead of binding a port itself
+	// (from testkit.ListenFree: get the *os.File with File and close the listener). The process
+	// gets its own copies; proc closes these once the start has been tried (and at the end of
+	// the test when a failure comes before the start). A socket handed over this way stops
+	// accepting once no process holds it: the started process and any child it passed it to;
+	// Stop ends those still in the process group, not one that called setsid or setpgid. To
+	// keep a socket for another start, pass a duplicate (for a listener, call File again).
+	ExtraFiles []*os.File
 }
 
 // ulimitArg is the form of an Options.Ulimit entry.
@@ -89,6 +99,12 @@ const maxCapture = 16 << 20
 // newProcess fills the defaults of o and prepares the command; it does not start it.
 func newProcess(tb testing.TB, o Options) *Process {
 	tb.Helper()
+	// start closes the ExtraFiles once it has tried the start; this closes them when a failure
+	// before that ends the test (a bad Ulimit entry, no temporary directory, no pipe). Both use
+	// this copy of the slice, so a caller who reuses its own slice afterwards keeps the files
+	// it puts there.
+	extra := append([]*os.File(nil), o.ExtraFiles...)
+	tb.Cleanup(func() { closeFiles(extra) })
 	p := &Process{
 		dir:         o.Dir,
 		logs:        o.Logs,
@@ -137,6 +153,7 @@ func newProcess(tb testing.TB, o Options) *Process {
 	cmd.Dir = p.dir
 	cmd.Env = append(os.Environ(), o.Env...)
 	cmd.Stderr = p.out
+	cmd.ExtraFiles = extra
 	// Bounds Wait when a grandchild keeps the output pipe open after the process exited.
 	cmd.WaitDelay = p.stopTimeout
 	ownGroup(cmd)
@@ -149,6 +166,7 @@ func newProcess(tb testing.TB, o Options) *Process {
 func (p *Process) start(tb testing.TB) error {
 	tb.Helper()
 	if p.cmd.Path == "" {
+		closeFiles(p.cmd.ExtraFiles)
 		return errors.New("Options.Path is empty")
 	}
 	err := lockedStart(p.cmd, func(err error) {
@@ -160,6 +178,7 @@ func (p *Process) start(tb testing.TB) error {
 		p.waitErr = err
 		close(p.done)
 	})
+	closeFiles(p.cmd.ExtraFiles) // the process has its own copies now, or never will
 	if err != nil {
 		return err
 	}
@@ -170,6 +189,15 @@ func (p *Process) start(tb testing.TB) error {
 		}
 	})
 	return nil
+}
+
+// closeFiles closes the Options.ExtraFiles of a process whose start has been tried.
+func closeFiles(files []*os.File) {
+	for _, f := range files {
+		if f != nil {
+			_ = f.Close()
+		}
+	}
 }
 
 // lockedStart starts cmd and returns the start error; on success cmd.Wait runs on the same

@@ -209,3 +209,32 @@ func TestFreePortSkipsWildcard(t *testing.T) {
 		t.Errorf("FreePort returned %d, which is in use on a wildcard address", port)
 	}
 }
+
+// TestListenFree: the listener holds its port (nobody else can listen there) and accepts on the
+// address it reports.
+func TestListenFree(t *testing.T) {
+	l, addr := ListenFree(t)
+	if l.Addr().String() != addr || !strings.HasPrefix(addr, "127.0.0.1:") {
+		t.Fatalf("ListenFree = %v, %q", l.Addr(), addr)
+	}
+	if l2, err := net.Listen("tcp", addr); err == nil {
+		_ = l2.Close()
+		t.Errorf("another listener took %s while ListenFree held it", addr)
+	}
+	accepted := make(chan error, 1)
+	go func() {
+		c, err := l.Accept()
+		if err == nil {
+			_ = c.Close()
+		}
+		accepted <- err
+	}()
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatalf("dial %s: %v", addr, err)
+	}
+	_ = c.Close()
+	if err := <-accepted; err != nil {
+		t.Errorf("accept on %s: %v", addr, err)
+	}
+}
