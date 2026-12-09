@@ -100,12 +100,13 @@ func FreePort(tb testing.TB) int {
 	return freePort(tb, "127.0.0.1", false)
 }
 
-// ListenFree returns a TCP listener on a port of 127.0.0.1 that is not in use on 0.0.0.0 or [::]
-// either, and its address ("127.0.0.1:port"); tb's cleanup closes it. Unlike a FreePort port,
-// the port stays bound, so nobody can take it before the server under test has it: hand the
-// listener to an in-process server, or its descriptor to a server binary (File, then
-// proc.Options.ExtraFiles). A port taken between the check and the listen is retried; another
-// listen error fails tb.
+// ListenFree returns a TCP listener on a port of 127.0.0.1 that was free on 0.0.0.0 and [::] too
+// when it was picked, and its address ("127.0.0.1:port"); tb's cleanup closes it. Unlike a
+// FreePort port, the listener holds 127.0.0.1:port, so nobody can take that address before the
+// server under test has it. Hand the listener to an in-process server, or its descriptor to a
+// server binary: File (a duplicate), then close the listener, so the server holds the only
+// copy, and pass the file in proc.Options.ExtraFiles. A port taken between the check and the
+// listen is retried; another listen error fails tb.
 func ListenFree(tb testing.TB) (*net.TCPListener, string) {
 	tb.Helper()
 	for range freePortTries {

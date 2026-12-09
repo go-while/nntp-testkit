@@ -60,8 +60,11 @@ type Options struct {
 	// ExtraFiles are open files the process inherits as descriptors 3, 4, ... in this order,
 	// for a server that takes a listening socket it is handed instead of binding a port itself
 	// (from testkit.ListenFree: get the *os.File with File and close the listener). The process
-	// gets its own copies; proc closes these once the start has been tried, so a socket handed
-	// over this way stops accepting when the process exits. To keep one, pass a duplicate.
+	// gets its own copies; proc closes these once the start has been tried (and at the end of
+	// the test when a failure comes before the start). A socket handed over this way stops
+	// accepting once no process holds it: the started process and any child it passed it to;
+	// Stop ends those still in the process group, not one that called setsid or setpgid. To
+	// keep a socket for another start, pass a duplicate (for a listener, call File again).
 	ExtraFiles []*os.File
 }
 
@@ -96,6 +99,9 @@ const maxCapture = 16 << 20
 // newProcess fills the defaults of o and prepares the command; it does not start it.
 func newProcess(tb testing.TB, o Options) *Process {
 	tb.Helper()
+	// start closes the ExtraFiles once it has tried the start; this closes them when a failure
+	// before that ends the test (a bad Ulimit entry, no temporary directory, no pipe).
+	tb.Cleanup(func() { closeFiles(o.ExtraFiles) })
 	p := &Process{
 		dir:         o.Dir,
 		logs:        o.Logs,

@@ -2,6 +2,7 @@ package proc
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"os"
 	"strings"
@@ -48,5 +49,31 @@ func TestStartTCPExtraFiles(t *testing.T) {
 				t.Errorf("%s still accepts after Stop: the test kept a copy of the socket", addr)
 			}
 		})
+	}
+}
+
+// TestExtraFilesClosedOnEarlyFailure: a bad Ulimit entry fails the start before it is tried;
+// the ExtraFiles are still closed when the test's cleanups run.
+func TestExtraFilesClosedOnEarlyFailure(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	ftb := &fakeTB{TB: t}
+	t.Cleanup(ftb.runCleanups)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		StartTCP(ftb, Options{Path: "/bin/true", Ulimit: []string{"-n=16"}, ExtraFiles: []*os.File{w}},
+			"127.0.0.1:1")
+	}()
+	<-done
+	ftb.runCleanups()
+	if !ftb.Failed() {
+		t.Fatal("a bad Ulimit entry did not fail the start")
+	}
+	if _, err := w.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("write to the ExtraFile after the cleanups: %v, want it closed", err)
 	}
 }
