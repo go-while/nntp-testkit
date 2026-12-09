@@ -100,8 +100,11 @@ const maxCapture = 16 << 20
 func newProcess(tb testing.TB, o Options) *Process {
 	tb.Helper()
 	// start closes the ExtraFiles once it has tried the start; this closes them when a failure
-	// before that ends the test (a bad Ulimit entry, no temporary directory, no pipe).
-	tb.Cleanup(func() { closeFiles(o.ExtraFiles) })
+	// before that ends the test (a bad Ulimit entry, no temporary directory, no pipe). Both use
+	// this copy of the slice, so a caller who reuses its own slice afterwards keeps the files
+	// it puts there.
+	extra := append([]*os.File(nil), o.ExtraFiles...)
+	tb.Cleanup(func() { closeFiles(extra) })
 	p := &Process{
 		dir:         o.Dir,
 		logs:        o.Logs,
@@ -150,7 +153,7 @@ func newProcess(tb testing.TB, o Options) *Process {
 	cmd.Dir = p.dir
 	cmd.Env = append(os.Environ(), o.Env...)
 	cmd.Stderr = p.out
-	cmd.ExtraFiles = o.ExtraFiles
+	cmd.ExtraFiles = extra
 	// Bounds Wait when a grandchild keeps the output pipe open after the process exited.
 	cmd.WaitDelay = p.stopTimeout
 	ownGroup(cmd)

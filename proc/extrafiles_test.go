@@ -77,3 +77,37 @@ func TestExtraFilesClosedOnEarlyFailure(t *testing.T) {
 		t.Errorf("write to the ExtraFile after the cleanups: %v, want it closed", err)
 	}
 }
+
+// TestExtraFilesSliceReused: proc keeps its own copy of the ExtraFiles slice, so a file the
+// caller puts into its slice after the start is not closed by proc's cleanup.
+func TestExtraFilesSliceReused(t *testing.T) {
+	bin := buildEcho(t)
+	l, addr := testkit.ListenFree(t)
+	f, err := l.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	files := []*os.File{f}
+	ftb := &fakeTB{TB: t}
+	t.Cleanup(ftb.runCleanups)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		StartTCP(ftb, Options{Path: bin, Args: []string{"-fd", "3"}, ExtraFiles: files}, addr)
+	}()
+	<-done
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close(); _ = w.Close() }()
+	files[0] = w // the caller reuses its slice for the next phase
+	ftb.runCleanups()
+	if ftb.Failed() {
+		t.Fatalf("the start failed: %q", ftb.fatals)
+	}
+	if _, err := w.Write([]byte("x")); err != nil {
+		t.Errorf("proc's cleanup closed a file put into the caller's slice after the start: %v", err)
+	}
+}
