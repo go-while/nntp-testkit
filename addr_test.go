@@ -13,12 +13,20 @@ import (
 
 // skipTB records Skip, Skipf, SkipNow and Fatalf instead of acting on them and ends the
 // calling goroutine, like fatalTB; run calls fn on its own goroutine and returns "skip: ..." or
-// "fatal: ..." ("" when fn returned).
+// "fatal: ..." ("" when fn returned). It also keeps Logf lines and counts Helper calls.
 type skipTB struct {
 	testing.TB
-	msg string
-	own bool     // keep the cleanups registered through it in fns instead of passing them on
-	fns []func() // with own: the kept cleanups
+	msg     string
+	own     bool     // keep the cleanups registered through it in fns instead of passing them on
+	fns     []func() // with own: the kept cleanups
+	logs    []string // every Logf line (also passed on to the test log)
+	helpers int      // how often Helper was called
+}
+
+// Logf keeps the line in logs and passes it on to the test log.
+func (s *skipTB) Logf(format string, args ...any) {
+	s.logs = append(s.logs, fmt.Sprintf(format, args...))
+	s.TB.Logf(format, args...)
 }
 
 // Cleanup passes f on to the test, or with own keeps it for runCleanups.
@@ -38,7 +46,7 @@ func (s *skipTB) runCleanups() {
 	s.fns = nil
 }
 
-func (s *skipTB) Helper() {}
+func (s *skipTB) Helper() { s.helpers++ }
 func (s *skipTB) Skipf(format string, args ...any) {
 	s.msg = "skip: " + fmt.Sprintf(format, args...)
 	runtime.Goexit()

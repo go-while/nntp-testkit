@@ -112,7 +112,7 @@ when it is 0).
 
 | package | what |
 |---|---|
-| `testkit` (root) | `Deadline()`, `DefaultDeadline`, `EnvDeadline`; `WaitFor`, `FreePort`, `FreePortOn`, `DeadAddr`, `BlackholeAddr`, `Listening`, `ShortTempDir`, `SocketPathFits` |
+| `testkit` (root) | `Deadline()`, `DefaultDeadline`, `EnvDeadline`; `WaitFor`, `FreePort`, `FreePortOn`, `DeadAddr`, `BlackholeAddr`, `Listening`, `ShortTempDir`, `SocketPathFits`, `KnownBug` |
 | `client` | strict NNTP test client; COMPRESS DEFLATE (RFC 8054); STARTTLS (RFC 4642) |
 | `fakeserver` | fake NNTP server: Script, Handler or Store mode; faults (also byte-level) and counters; TLS and STARTTLS; COMPRESS DEFLATE (with shaped output); transit peer (streaming and IHAVE); a corpus of wrong server replies for client suites |
 | `cmd/nntp-fakeserver` | the fake server as a process that a JSON file configures, for test suites in other languages (Python, shell, C) |
@@ -142,6 +142,7 @@ The `doc.go` of each package holds the full contract; `go doc -all ./<package>` 
 | `Listening(addr) bool` | a TCP dial to `addr` succeeds within a second (closed at once, nothing written): a server is up, or with `WaitFor` it has stopped |
 | `ShortTempDir(tb) string` | a fresh 0700 directory under a short base (`os.TempDir()` if at most 32 bytes, else `/tmp`), named `nt<hash of tb.Name()>-<random>` (about 25 bytes), removed by `tb.Cleanup` (call it before starting servers that use it: cleanups run last-in first-out); for unix-domain sockets, whose path is limited (`MaxSocketPath` = 107 on Linux, 103 elsewhere: `sun_path` is 108 / 104 bytes with the NUL) and which `t.TempDir()` (`$TMPDIR/<test name><random>/001`, `$TMPDIR` is about 50 bytes on macOS) overflows with a long test name |
 | `MaxSocketPath`, `SocketPathFits(path) bool` | that limit, and a check for tests that build socket paths |
+| `KnownBug(tb, id, what)`, `EnvKnownBugs` | marks a test that shows a known open bug. By default it skips the test with "known bug <id>: <what> (NNTP_TEST_KNOWN_BUGS=fail runs it)". With `NNTP_TEST_KNOWN_BUGS=fail` (exactly) it logs "known bug <id>: <what>" and returns, so the test runs and fails while the bug is there. Call it first, on the test's goroutine; remove the call when the bug is fixed |
 
 ### client
 
