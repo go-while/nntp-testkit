@@ -142,7 +142,7 @@ The `doc.go` of each package holds the full contract; `go doc -all ./<package>` 
 | `Listening(addr) bool` | a TCP dial to `addr` succeeds within a second (closed at once, nothing written): a server is up, or with `WaitFor` it has stopped |
 | `ShortTempDir(tb) string` | a fresh 0700 directory under a short base (`os.TempDir()` if at most 32 bytes, else `/tmp`), named `nt<hash of tb.Name()>-<random>` (about 25 bytes), removed by `tb.Cleanup` (call it before starting servers that use it: cleanups run last-in first-out); for unix-domain sockets, whose path is limited (`MaxSocketPath` = 107 on Linux, 103 elsewhere: `sun_path` is 108 / 104 bytes with the NUL) and which `t.TempDir()` (`$TMPDIR/<test name><random>/001`, `$TMPDIR` is about 50 bytes on macOS) overflows with a long test name |
 | `MaxSocketPath`, `SocketPathFits(path) bool` | that limit, and a check for tests that build socket paths |
-| `KnownBug(tb, id, what)`, `EnvKnownBugs` | marks a test that shows a known open bug: skips it, naming the bug and the variable ("known bug <id>: <what> (NNTP_TEST_KNOWN_BUGS=fail runs it)"), unless `NNTP_TEST_KNOWN_BUGS=fail`, which logs that line and runs the test so it fails while the bug is there; call it first, on the test's goroutine; remove the call when the bug is fixed |
+| `KnownBug(tb, id, what)`, `EnvKnownBugs` | marks a test that shows a known open bug. By default it skips the test with "known bug <id>: <what> (NNTP_TEST_KNOWN_BUGS=fail runs it)". With `NNTP_TEST_KNOWN_BUGS=fail` (exactly) it logs "known bug <id>: <what>" and returns, so the test runs and fails while the bug is there. Call it first, on the test's goroutine; remove the call when the bug is fixed |
 
 ### client
 
