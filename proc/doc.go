@@ -57,6 +57,12 @@
 //	func (p *Process) Wait() error                      // the exit error, once
 //	func (p *Process) Done() <-chan struct{}            // closed once the process has exited; never stops it
 //	func (p *Process) Stderr() string                   // captured so far (stdout too in TCP mode)
+//	func Children(tb testing.TB, pid int) []int        // Linux /proc inspection; elsewhere tb is skipped
+//	func Alive(tb testing.TB, pid int) bool            // exists and is no zombie
+//	func CPUTicks(tb testing.TB, pid int) int64        // utime+stime in clock ticks
+//	func MaxFD(tb testing.TB, pid int) int             // highest open descriptor, -1 for none
+//	func SigCaught(tb testing.TB, pid int, sig syscall.Signal) bool // SigCgt
+//	func PeakRSS(tb testing.TB, pid int) int64         // VmHWM in KiB
 //	const DefaultStopTimeout = 5 * time.Second
 //
 // Both Start functions register a tb.Cleanup that stops the process and, when tb.Failed(), logs
