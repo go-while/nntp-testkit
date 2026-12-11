@@ -58,6 +58,9 @@ func statusField(tb testing.TB, pid int, key string) string {
 func Children(tb testing.TB, pid int) []int {
 	tb.Helper()
 	linuxOnly(tb)
+	if _, err := statFields(pid); err != nil {
+		tb.Fatalf("children of %d: %v", pid, err)
+	}
 	ents, err := os.ReadDir("/proc")
 	if err != nil {
 		tb.Fatalf("children of %d: %v", pid, err)
