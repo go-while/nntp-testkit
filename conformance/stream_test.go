@@ -276,8 +276,8 @@ func TestStreamChecksCapsAfterLogin(t *testing.T) {
 			t.Errorf("%s: %v %s, want PASS", name, r.Status, r.Detail)
 		}
 	}
-	if n := len(s.Articles()); n != 6 {
-		t.Errorf("%d articles on the wire, want 6", n)
+	if n := len(s.Articles()); n != 7 {
+		t.Errorf("%d articles on the wire, want 7", n)
 	}
 }
 
