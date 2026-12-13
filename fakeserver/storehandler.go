@@ -751,7 +751,7 @@ func (h *storeConn) post(line string) bool {
 	if err != nil {
 		return false
 	}
-	final := h.file(wire)
+	final := []string{h.file(wire)}
 	return h.c.beforeReply(h.o.BeforeReply, line, final) && h.c.writeFinal(line, final...)
 }
 
