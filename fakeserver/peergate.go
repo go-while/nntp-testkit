@@ -35,6 +35,26 @@ func (c *Conn) Wait(ch <-chan struct{}) bool {
 	}
 }
 
+// beforeReply runs hook (PeerOptions or StoreOptions.BeforeReply) for the reply about to be
+// written to line; false when the server was closed while it held the reply, which is then not
+// sent.
+func (c *Conn) beforeReply(hook func(c *Conn, cmd, line, status string), line string, reply []string) bool {
+	if hook == nil {
+		return true
+	}
+	status := ""
+	if len(reply) > 0 {
+		status = reply[0]
+	}
+	hook(c, command(line), line, status)
+	select {
+	case <-c.s.done:
+		return false
+	default:
+		return true
+	}
+}
+
 // Sleep waits d, at most the server's Deadline, or until the server is closed; false when it
 // was closed meanwhile (the connection is going away: stop serving it).
 func (c *Conn) Sleep(d time.Duration) bool { return c.sleep(d) }
@@ -67,17 +87,8 @@ func (o *PeerOptions) greet(c *Conn) bool {
 // send writes a reply of the peer: BeforeReply first, then the reply through the Faults
 // (Delay, Override, Drip, ...); final: the final reply of IHAVE, with the faults meant for it (Conn.writeFinal). False: stop serving the connection.
 func (o *PeerOptions) send(c *Conn, line string, reply []string, final bool) bool {
-	if o.BeforeReply != nil {
-		status := ""
-		if len(reply) > 0 {
-			status = reply[0]
-		}
-		o.BeforeReply(c, command(line), line, status)
-		select {
-		case <-c.s.done: // closed while the reply was held: it is not sent
-			return false
-		default:
-		}
+	if !c.beforeReply(o.BeforeReply, line, reply) {
+		return false
 	}
 	switch {
 	case final:

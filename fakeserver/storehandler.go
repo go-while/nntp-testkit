@@ -142,7 +142,7 @@ func (h *storeConn) serve() {
 				return
 			}
 		default:
-			if !h.c.writeReply(line, reply...) || act == actQuit {
+			if !h.c.beforeReply(h.o.BeforeReply, line, reply) || !h.c.writeReply(line, reply...) || act == actQuit {
 				return
 			}
 			if !h.c.compressAfter(cmd, h.c.last, h.o.CompressOutputOnly) {
@@ -740,7 +740,8 @@ func (h *storeConn) newnews(args []string) []string {
 // post runs the POST exchange after a 340-able POST: it writes the first reply through the
 // Faults, reads and files the article and writes 240 or 441. False ends the connection.
 func (h *storeConn) post(line string) bool {
-	if !h.c.writeReply(line, "340 Send article to be posted") {
+	first := []string{"340 Send article to be posted"}
+	if !h.c.beforeReply(h.o.BeforeReply, line, first) || !h.c.writeReply(line, first...) {
 		return false
 	}
 	if !strings.HasPrefix(h.c.last, "340") {
@@ -750,7 +751,8 @@ func (h *storeConn) post(line string) bool {
 	if err != nil {
 		return false
 	}
-	return h.c.writeFinal(line, h.file(wire))
+	final := h.file(wire)
+	return h.c.beforeReply(h.o.BeforeReply, line, final) && h.c.writeFinal(line, final...)
 }
 
 // file stores a posted article (raw wire lines) and returns the final POST reply.
