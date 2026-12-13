@@ -26,6 +26,7 @@ func streamChecks() []check {
 		{Name: "check-new", RFC: "RFC 4644 §2.4", Run: asRun("STREAMING", checkCheckNew)},
 		{Name: "check-pipelined", RFC: "RFC 4644 §2.4", Run: asRun("STREAMING", checkCheckPipelined)},
 		{Name: "takethis", RFC: "RFC 4644 §2.5", Posts: true, Run: asRun("STREAMING", checkTakethis)},
+		{Name: "takethis-pipelined", RFC: "RFC 4644 §2.5", Posts: true, Run: asRun("STREAMING", checkTakethisPipelined)},
 		{Name: "check-have", RFC: "RFC 4644 §2.4", Posts: true, Run: asRun("STREAMING", checkCheckHave)},
 		{Name: "takethis-duplicate", RFC: "RFC 4644 §2.5", Posts: true, Run: asRun("STREAMING", checkTakethisDup)},
 		{Name: "ihave", RFC: "RFC 3977 §6.3.2", Posts: true, Run: asRun("IHAVE", checkIhave)},
@@ -395,6 +396,38 @@ func checkTakethis(s *session, c check) Result {
 		return *r
 	}
 	return asSettle(s, c)
+}
+
+// checkTakethisPipelined: TAKETHIS with its article and a CHECK in one write get two replies,
+// in order, each naming its id: the server must read the whole article before the next
+// command. A 439 or a 431/438 to the CHECK proves the order as well as 239 and 238 do: those
+// pass, with the replies in Detail.
+func checkTakethisPipelined(s *session, c check) Result {
+	if r := asStream(s, c); r != nil {
+		return *r
+	}
+	take, chk := asNewID(c.Name+"-take"), asNewID(c.Name+"-check")
+	if err := s.c.Send("TAKETHIS " + take + "\r\n" + asArticle(s.o.PostGroup, c.Name, take) + "CHECK " + chk + "\r\n"); err != nil {
+		return c.failf("send TAKETHIS and CHECK: %v", err)
+	}
+	var soft []string
+	for _, r := range []struct {
+		cmd, id string
+		want    []int
+	}{{"TAKETHIS " + take, take, []int{239, 439}}, {"CHECK " + chk + " (after the article)", chk, []int{238, 431, 438}}} {
+		code, line, res := asReply(s, c, r.cmd, r.id, r.want, nil)
+		if res != nil {
+			return *res
+		}
+		if code != r.want[0] {
+			soft = append(soft, fmt.Sprintf("%q", line))
+		}
+	}
+	detail := ""
+	if len(soft) > 0 {
+		detail = "in order; " + strings.Join(soft, ", ")
+	}
+	return asDetail(asSettle(s, c), detail)
 }
 
 // checkCheckHave: CHECK of an id the server took by TAKETHIS → 438 <id>. A refused TAKETHIS

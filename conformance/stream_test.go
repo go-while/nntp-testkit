@@ -27,7 +27,8 @@ func TestStreamChecksPeer(t *testing.T) {
 	arts := s.Articles()
 	s.Close() // Have may be read once the server is closed
 
-	// takethis, check-have, takethis-duplicate, ihave and ihave-have each delivered one article
+	// takethis, takethis-pipelined, check-have, takethis-duplicate, ihave and ihave-have each
+	// delivered one article
 	var held []string
 	for id := range po.Have {
 		if !strings.HasSuffix(id, "@conformance.invalid>") {
@@ -35,12 +36,12 @@ func TestStreamChecksPeer(t *testing.T) {
 		}
 		held = append(held, id)
 	}
-	if len(held) != 5 {
-		t.Errorf("Have holds %d ids %q, want 5", len(held), held)
+	if len(held) != 6 {
+		t.Errorf("Have holds %d ids %q, want 6", len(held), held)
 	}
-	// six articles on the wire (takethis-duplicate sends its article twice), each dot-stuffed
-	if len(arts) != 6 {
-		t.Fatalf("%d articles on the wire, want 6", len(arts))
+	// seven articles on the wire (takethis-duplicate sends its article twice), each dot-stuffed
+	if len(arts) != 7 {
+		t.Fatalf("%d articles on the wire, want 7", len(arts))
 	}
 	for i, wire := range arts {
 		if !slices.Contains(wire, "Newsgroups: alt.test") || !slices.Contains(wire, "Path: conformance.invalid!not-for-mail") {
@@ -59,7 +60,7 @@ func TestStreamChecksNoStream(t *testing.T) {
 	po := &fakeserver.PeerOptions{NoStream: true}
 	s := fakeserver.New(t, fakeserver.Options{Handler: fakeserver.PeerHandler(po)})
 	res := asRunAll(t, Options{Addr: s.Addr(), PostGroup: "alt.test"}, streamChecks())
-	for _, name := range []string{"mode-stream", "check-new", "check-pipelined", "takethis", "check-have", "takethis-duplicate"} {
+	for _, name := range []string{"mode-stream", "check-new", "check-pipelined", "takethis", "takethis-pipelined", "check-have", "takethis-duplicate"} {
 		if r := res[name]; r.Status != Skip {
 			t.Errorf("%s: %v %s, want SKIP (no STREAMING)", name, r.Status, r.Detail)
 		}
@@ -139,6 +140,44 @@ func TestCheckPipelinedOrder(t *testing.T) {
 	r := asRunCheck(t, Options{Addr: s.Addr()}, asFind(t, streamChecks(), "check-pipelined"))
 	if r.Status != Fail || !strings.Contains(r.Detail, "does not name") {
 		t.Fatalf("got %v %q, want FAIL naming the wrong id", r.Status, r.Detail)
+	}
+}
+
+// TestTakethisPipelinedOrder: a server that answers the CHECK sent after a TAKETHIS article
+// before the TAKETHIS fails.
+func TestTakethisPipelinedOrder(t *testing.T) {
+	s := fakeserver.New(t, fakeserver.Options{Handler: func(c *fakeserver.Conn) {
+		var take string
+		for {
+			line, err := c.ReadLine()
+			if err != nil {
+				return
+			}
+			var reply []string
+			switch f := strings.Fields(line); strings.ToUpper(f[0]) {
+			case "CAPABILITIES":
+				reply = []string{"101 caps", "VERSION 2", "STREAMING", "."}
+			case "MODE":
+				reply = []string{"203 streaming"}
+			case "TAKETHIS":
+				take = f[1]
+				if _, err := c.ReadDotBlock(); err != nil {
+					return
+				}
+				continue
+			case "CHECK":
+				reply = []string{"238 " + f[1], "239 " + take} // reversed
+			default:
+				reply = []string{"500 what"}
+			}
+			if err := c.WriteLines(reply...); err != nil {
+				return
+			}
+		}
+	}})
+	r := asRunCheck(t, Options{Addr: s.Addr(), PostGroup: "alt.test"}, asFind(t, streamChecks(), "takethis-pipelined"))
+	if r.Status != Fail || !strings.Contains(r.Detail, "TAKETHIS") {
+		t.Fatalf("got %v %q, want FAIL on the TAKETHIS reply", r.Status, r.Detail)
 	}
 }
 
@@ -250,10 +289,10 @@ func TestStreamChecksSoftReplies(t *testing.T) {
 	t.Cleanup(func() { asNewID = old })
 	id := func(name string) string { return asNewID(name) }
 	po := &fakeserver.PeerOptions{
-		Defer431Once: map[string]bool{id("check-new"): true, id("check-pipelined-2"): true},
+		Defer431Once: map[string]bool{id("check-new"): true, id("check-pipelined-2"): true, id("takethis-pipelined-check"): true},
 		Defer436Once: map[string]bool{id("ihave-have"): true},
 		Reject: map[string]bool{id("takethis"): true, id("check-have"): true,
-			id("takethis-duplicate"): true, id("ihave"): true},
+			id("takethis-duplicate"): true, id("ihave"): true, id("takethis-pipelined-take"): true},
 	}
 	s := fakeserver.New(t, fakeserver.Options{Handler: fakeserver.PeerHandler(po)})
 	res := asRunAll(t, Options{Addr: s.Addr(), PostGroup: "alt.test"}, streamChecks())
@@ -266,6 +305,7 @@ func TestStreamChecksSoftReplies(t *testing.T) {
 		"check-new":              {Skip, "server deferred: 431 " + id("check-new")},
 		"check-pipelined":        {Pass, `in order; not 238: "431 ` + id("check-pipelined-2") + `"`},
 		"takethis":               {Skip, "server rejected the article: 439 " + id("takethis")},
+		"takethis-pipelined":     {Pass, `in order; "439 ` + id("takethis-pipelined-take") + `", "431 ` + id("takethis-pipelined-check") + `"`},
 		"check-have":             {Skip, "server rejected the article: 439 " + id("check-have")},
 		"takethis-duplicate":     {Skip, "server rejected the article: 439 " + id("takethis-duplicate")},
 		"ihave":                  {Skip, "server rejected the article: 437 Rejected " + id("ihave")},

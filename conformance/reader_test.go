@@ -432,6 +432,38 @@ func TestPostLostArticleNoted(t *testing.T) {
 	}
 }
 
+// TestPostRefusedQuiet: a refused POST (440 to POST, 441 to the article) is a Skip naming the
+// reply; a stray line after the refusal fails it.
+func TestPostRefusedQuiet(t *testing.T) {
+	t.Parallel()
+	var post []check
+	for _, c := range readerChecks() {
+		if c.Name == "post" {
+			post = append(post, c)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		f      fakeserver.Faults
+		status Status
+		detail string
+	}{
+		{"440", fakeserver.Faults{Override: map[string][]string{"POST": {"440 posting not allowed"}}}, Skip, `POST: "440 posting not allowed"`},
+		{"440-stray", fakeserver.Faults{Override: map[string][]string{"POST": {"440 posting not allowed", "500 stray"}}}, Fail, "after POST"},
+		{"441", fakeserver.Faults{OverrideFinal: map[string][]string{"POST": {"441 rejected"}}}, Skip, "server refused the article: 441 rejected"},
+		{"441-stray", fakeserver.Faults{OverrideFinal: map[string][]string{"POST": {"441 rejected", "500 stray"}}}, Fail, "after server refused the article"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := fakeserver.New(t, fakeserver.Options{Store: testStore(), Faults: tc.f})
+			r := runReader(t, Options{Addr: srv.Addr(), PostGroup: "conf.test.b"}, post)[0]
+			if r.Status != tc.status || !strings.Contains(r.Detail, tc.detail) {
+				t.Errorf("post: %s %q, want %s with %q", r.Status, r.Detail, tc.status, tc.detail)
+			}
+		})
+	}
+}
+
 // TestModeReaderAuthFirst: a server that answers MODE READER with 480 until the client logs in
 // (it lists AUTHINFO). Without Options.User mode-reader passes and says so; with it the check
 // logs in and MODE READER must then work; a 480 from a server that does not list AUTHINFO (yet)

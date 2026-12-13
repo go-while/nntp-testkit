@@ -418,6 +418,15 @@ func checkNewnews(s *session, c check) Result {
 // never found the check still passes on the 240, with a Detail: a server may assign its own
 // message-id (§6.3.1 does not oblige it to keep the client's) or queue the article for a
 // moderator.
+// postRefused is the Skip of a refused POST (440 or 480 to POST, 441 to the article), once
+// nothing more came in the quiet window; bytes after the refusal fail it.
+func postRefused(s *session, c check, why string) Result {
+	if err := s.quiet(quietWindow); err != nil {
+		return c.failf("after %s: %s", why, describe(err))
+	}
+	return c.skip(why)
+}
+
 func checkPost(s *session, c check) Result {
 	if s.o.PostGroup == "" {
 		return c.skip("no Options.PostGroup")
@@ -431,7 +440,7 @@ func checkPost(s *session, c check) Result {
 		return c.fail(err.Error())
 	}
 	if pcode != 340 {
-		return c.skipf("POST: %q", pline)
+		return postRefused(s, c, fmt.Sprintf("POST: %q", pline))
 	}
 	if err := s.c.Send(asArticle(s.o.PostGroup, c.Name, id)); err != nil {
 		return c.failf("POST: article: %v", err)
@@ -441,7 +450,7 @@ func checkPost(s *session, c check) Result {
 	case err != nil:
 		return c.failf("POST (article sent): %s", describe(err))
 	case code == 441:
-		return c.skipf("server refused the article: %s", line)
+		return postRefused(s, c, "server refused the article: "+line)
 	case code != 240:
 		s.mismatch("POST", code)
 		return c.failf("POST (article sent): got %q, want 240", line)
