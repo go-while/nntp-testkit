@@ -142,6 +142,14 @@ type StoreOptions struct {
 	// header data out of step with the articles, as OverviewFields for OVER.
 	HdrLines func(conn int, group, field string, lines []string) []string
 
+	// BeforeReply runs on the connection's goroutine before every reply is written, as
+	// PeerOptions.BeforeReply does (POST: the 340 and the final 240/441 are two replies, and the
+	// article is filed before the hook of the final one runs): cmd is the upper-cased command,
+	// line the client line, status the first line of the reply about to be written (before
+	// Faults). It may block, e.g. on Conn.Wait(ch); a reply held when the server closes is not
+	// sent.
+	BeforeReply func(c *Conn, cmd, line, status string)
+
 	// Compress offers COMPRESS DEFLATE (RFC 8054): CAPABILITIES lists "COMPRESS DEFLATE"
 	// while compression is off (after authentication when it is required), and COMPRESS
 	// answers 206 and compresses both directions from the CRLF of the 206 on (Conn.StartCompress);

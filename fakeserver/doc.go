@@ -188,6 +188,7 @@
 //		MaxOverRange      int64    // >0: cap of one OVER/XOVER range (open ranges end at High)
 //		OverRangeTooLarge []string // reply to a larger range; nil = only its first MaxOverRange numbers
 //		OverviewFields    func(conn int, group string, fields []string) []string // rewrite the fields of every OVER line (overview out of step with the articles)
+//		BeforeReply       func(c *Conn, cmd, line, status string) // before every reply (POST: 340 and the final one); may block, e.g. c.Wait(ch)
 //		Compress           bool // offer COMPRESS DEFLATE (RFC 8054), see below
 //		CompressOutputOnly bool // offer it broken: after the 206 only the output is compressed, the client's input is read uncompressed
 //		CompressShape      CompressShape // shape the compressed output stream, see below
