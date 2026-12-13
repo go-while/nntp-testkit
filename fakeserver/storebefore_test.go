@@ -38,7 +38,11 @@ func TestStoreBeforeReply(t *testing.T) {
 	if err := c.Send("ARTICLE <a1@x>\r\n"); err != nil {
 		t.Fatal(err)
 	}
-	<-entered
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("BeforeReply did not run for ARTICLE")
+	}
 	if _, _, err := c.ReadStatus(); err == nil || !isTimeout(err) {
 		t.Fatalf("reply while held: %v", err)
 	}
