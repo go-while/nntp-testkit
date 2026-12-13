@@ -84,7 +84,7 @@ func TestCheckStorePasses(t *testing.T) {
 		"check-pipelined": "STREAMING not advertised", "takethis": "STREAMING not advertised",
 		"check-have": "STREAMING not advertised", "takethis-duplicate": "STREAMING not advertised",
 		"ihave": "IHAVE not advertised", "ihave-have": "IHAVE not advertised",
-		"ihave-malformed": "IHAVE not advertised",
+		"ihave-malformed": "IHAVE not advertised", "takethis-pipelined": "STREAMING not advertised",
 	}
 	// the Store server offers neither STARTTLS nor COMPRESS unless asked (see TestStartTLS*, TestCompress*)
 	for _, c := range append(startTLSChecks(), compressChecks()...) {
@@ -121,6 +121,7 @@ func TestCheckStorePasses(t *testing.T) {
 				"takethis-duplicate": "no Options.PostGroup", "ihave": "no Options.PostGroup",
 				"ihave-have": "no Options.PostGroup", "post": "no Options.PostGroup",
 				"compress-upload": "no Options.PostGroup", "compress-upload-lines": "no Options.PostGroup",
+				"takethis-pipelined": "no Options.PostGroup",
 			}),
 		},
 	}
