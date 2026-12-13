@@ -418,15 +418,6 @@ func checkNewnews(s *session, c check) Result {
 // never found the check still passes on the 240, with a Detail: a server may assign its own
 // message-id (§6.3.1 does not oblige it to keep the client's) or queue the article for a
 // moderator.
-// postRefused is the Skip of a refused POST (440 or 480 to POST, 441 to the article), once
-// nothing more came in the quiet window; bytes after the refusal fail it.
-func postRefused(s *session, c check, why string) Result {
-	if err := s.quiet(quietWindow); err != nil {
-		return c.failf("after %s: %s", why, describe(err))
-	}
-	return c.skip(why)
-}
-
 func checkPost(s *session, c check) Result {
 	if s.o.PostGroup == "" {
 		return c.skip("no Options.PostGroup")
@@ -483,4 +474,13 @@ func checkPost(s *session, c check) Result {
 		return c.failf("ARTICLE %s: the body has no line %q (sent dot-stuffed)", id, dotted)
 	}
 	return c.pass()
+}
+
+// postRefused is the Skip of a refused POST (440 or 480 to POST, 441 to the article), once
+// nothing more came in the quiet window; bytes after the refusal fail it.
+func postRefused(s *session, c check, why string) Result {
+	if err := s.quiet(quietWindow); err != nil {
+		return c.failf("after %s: %s", why, describe(err))
+	}
+	return c.skip(why)
 }
