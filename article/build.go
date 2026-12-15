@@ -166,11 +166,13 @@ func Rmgroup(tb testing.TB, o Options, group string) *Article {
 	return control(tb, o, ctl, ctl)
 }
 
-// Checkgroups builds a checkgroups control message (RFC 5537 section 5.4): "Control:
+// Checkgroups builds a checkgroups control message (RFC 5537 section 5.2.3): "Control:
 // checkgroups" plus " <scope>" when scope is set (it may carry the "#serial" too), Subject
 // "cmsg checkgroups[ <scope>]" (unless o.Subject is set), and the body lines, one
 // "<group><TAB><description>" each (o.Body wins; with neither, one line for the group test).
-// Headers only like Newgroup.
+// Headers only like Newgroup: no MIME headers for the body type application/news-checkgroups
+// (the RFC says SHOULD, and a server SHOULD read the body as that type without them); Add them
+// when the server under test wants them.
 func Checkgroups(tb testing.TB, o Options, scope string, lines ...string) *Article {
 	tb.Helper()
 	ctl := "checkgroups"
