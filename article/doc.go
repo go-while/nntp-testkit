@@ -219,11 +219,14 @@
 // fold before '!'), no-colon*, space-before-colon*, dup-header* (Subject twice), empty-path*
 // ("Path:"), empty-body, no-blank-line* (no empty line, no body), header-case (lower and upper
 // case names), no-space-after-colon* (RFC 5536 writes "Name:" SP), empty-subject*, lf-only* (every line end a
-// bare LF), latin1-header*, trailing-space, blank-lines. Each is a
+// bare LF), latin1-header*, trailing-space, blank-lines, tab-in-header (TAB in the Subject),
+// rfc2047-adjacent (two adjacent encoded words), rfc2047-q (Q-encoded ISO-8859-1),
+// mbox-from-line* ("From " line before Path), dot-after-bare-lf* (".two" after a bare LF),
+// last-line-bare-lf* (the body ends in a bare LF). Each is a
 // fresh article of Minimal(tb, group) with the quirk applied, so it has its own Message-ID.
 // Parse(c.Article(...).Bytes()).Bytes() equals the bytes for every case. A zero Case builds
 // the plain Minimal article. Note that the wire adds a CRLF to a body that does not end in one
-// (lf-only), as the terminator needs it.
+// (lf-only, last-line-bare-lf), as the terminator needs it.
 //
 // Control messages (RFC 5537), each the article of New(tb, o) with a Control header added after
 // Subject; Options fields set by the caller win over the defaults named here:
@@ -231,6 +234,7 @@
 //	func Cancel(tb testing.TB, o Options, target string) *Article
 //	func Newgroup(tb testing.TB, o Options, group string, moderated bool) *Article
 //	func Rmgroup(tb testing.TB, o Options, group string) *Article
+//	func Checkgroups(tb testing.TB, o Options, scope string, lines ...string) *Article
 //
 // Cancel: "Control: cancel <target>", Subject "cmsg cancel <target>", body "cancel <target>",
 // Newsgroups o.Newsgroups or "test" (give the target's groups when the server needs them);
@@ -238,6 +242,7 @@
 // Cancel-Key, a matching key (see package canlock). Newgroup: "Control: newgroup <group>"
 // (plus " moderated"), Subject "cmsg newgroup <group>", Newsgroups the group, a body in the
 // "For your newsgroups file:" form. Rmgroup: "Control: rmgroup <group>", Subject "cmsg rmgroup
-// <group>", Newsgroups the group. Headers only: there is no PGP signing and no Approved
+// <group>", Newsgroups the group. Checkgroups: "Control: checkgroups[ <scope>]", Subject "cmsg
+// checkgroups[ <scope>]", the lines as body ("<group><TAB><description>"). Headers only: there is no PGP signing and no Approved
 // header; Add one when the server under test wants it.
 package article

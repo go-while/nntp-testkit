@@ -446,7 +446,7 @@ func TestCorpus(t *testing.T) {
 			if b.MessageID() == a.MessageID() {
 				t.Error("same Message-ID twice")
 			}
-			if !strings.HasPrefix(string(a.Bytes()), "Path:") && !strings.HasPrefix(strings.ToLower(string(a.Bytes())), "path:") {
+			if c.Name != "mbox-from-line" && !strings.HasPrefix(strings.ToLower(string(a.Bytes())), "path:") {
 				t.Errorf("does not start with Path: %.40q", a.Bytes())
 			}
 			if !c.Invalid && !hasRequired(p) {
@@ -534,10 +534,18 @@ func TestCorpusContents(t *testing.T) {
 	lm := get("long-message-id")
 	check("long-message-id", len(lm.MessageID()) == 250 && article.ValidMsgID(lm.MessageID()), "250 and valid")
 	check("long-message-id", lm.Fields[4].Name() == "Message-ID", "position")
+	check("tab-in-header", get("tab-in-header").Get("Subject") == "tab\tinside", "tab")
+	check("rfc2047-adjacent", get("rfc2047-adjacent").Get("Subject") == "=?UTF-8?Q?caf?= =?UTF-8?Q?=C3=A9?=", "adjacent words")
+	check("rfc2047-q", get("rfc2047-q").Get("Subject") == "=?ISO-8859-1?Q?caf=E9_au_lait?=", "q word")
+	mb := get("mbox-from-line")
+	check("mbox-from-line", strings.HasPrefix(mb.String(), "From someone@example.invalid ") && !mb.Fields[0].HasColon() && mb.Fields[1].Name() == "Path", "From line first")
+	check("dot-after-bare-lf", bytes.Contains(get("dot-after-bare-lf").Body, []byte("one\n.two\r\n")), "dot after bare LF")
+	ll := get("last-line-bare-lf")
+	check("last-line-bare-lf", bytes.HasSuffix(ll.Body, []byte("\r\nlast\n")) && bytes.HasSuffix(ll.Bytes(), []byte("last\n")), "bare LF at the end")
 	// the Invalid flags
 	valid := map[string]bool{"latin1": true, "utf8": true, "dot-lines": true, "max-line": true, "long-message-id": true,
 		"folded-subject": true, "folded-path": true, "empty-body": true, "header-case": true,
-		"trailing-space": true, "blank-lines": true}
+		"trailing-space": true, "blank-lines": true, "tab-in-header": true, "rfc2047-adjacent": true, "rfc2047-q": true}
 	for _, c := range article.Corpus() {
 		if c.Invalid == valid[c.Name] {
 			t.Errorf("%s: Invalid = %v", c.Name, c.Invalid)
@@ -722,7 +730,16 @@ func TestControl(t *testing.T) {
 	if r.Get("Control") != "rmgroup alt.old" || r.Get("Subject") != "cmsg rmgroup alt.old" || r.Get("Newsgroups") != "alt.old" {
 		t.Errorf("rmgroup: %q", r)
 	}
-	for _, a := range []*article.Article{c, n, m, r} {
+	g := article.Checkgroups(t, article.Options{}, "alt #42", "alt.a\tFirst", "alt.b\tSecond (Moderated)")
+	if g.Get("Control") != "checkgroups alt #42" || g.Get("Subject") != "cmsg checkgroups alt #42" ||
+		string(g.Body) != "alt.a\tFirst\r\nalt.b\tSecond (Moderated)\r\n" {
+		t.Errorf("checkgroups: %q", g)
+	}
+	d := article.Checkgroups(t, article.Options{}, "")
+	if d.Get("Control") != "checkgroups" || d.Get("Subject") != "cmsg checkgroups" || string(d.Body) != "test\tTest group made by nntp-testkit\r\n" {
+		t.Errorf("default checkgroups: %q", d)
+	}
+	for _, a := range []*article.Article{c, n, m, r, g, d} {
 		if a.Count("Control") != 1 || !bytes.Equal(article.Parse(a.Bytes()).Bytes(), a.Bytes()) {
 			t.Errorf("control article: %q", a)
 		}
