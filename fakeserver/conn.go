@@ -148,6 +148,7 @@ func (c *Conn) ReadLine() (string, error) {
 	c.seen[command(line)]++
 	c.s.mu.Lock()
 	c.s.lines = append(c.s.lines, line)
+	c.s.lineConn = append(c.s.lineConn, c.id)
 	c.s.counts[command(line)]++
 	c.s.mu.Unlock()
 	return line, nil
