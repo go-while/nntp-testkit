@@ -145,6 +145,24 @@ func Corpus() []Case {
 		{Name: "blank-lines", What: "empty lines at the start and end of the body", mod: func(tb testing.TB, a *Article) {
 			a.SetBodyLines("", "", "text", "", "")
 		}},
+		{Name: "tab-in-header", What: "a TAB inside the Subject value", mod: func(tb testing.TB, a *Article) {
+			a.Set("Subject", "tab\tinside")
+		}},
+		{Name: "rfc2047-adjacent", What: "two adjacent RFC 2047 encoded words in the Subject (the space between them goes when decoded: \"café\")", mod: func(tb testing.TB, a *Article) {
+			a.Set("Subject", "=?UTF-8?Q?caf?= =?UTF-8?Q?=C3=A9?=")
+		}},
+		{Name: "rfc2047-q", What: "an RFC 2047 Q-encoded ISO-8859-1 Subject (\"café au lait\")", mod: func(tb testing.TB, a *Article) {
+			a.Set("Subject", "=?ISO-8859-1?Q?caf=E9_au_lait?=")
+		}},
+		{Name: "mbox-from-line", What: "an mbox \"From \" line before Path, as a careless mbox import leaves it", Invalid: true, mod: func(tb testing.TB, a *Article) {
+			a.Insert(0, "From someone@example.invalid Mon Dec 14 00:00:00 2026")
+		}},
+		{Name: "dot-after-bare-lf", What: "a body line that starts with a dot after a bare LF (a dot-stuffer that splits only on CRLF misses it)", Invalid: true, mod: func(tb testing.TB, a *Article) {
+			a.SetBody([]byte("one\n.two\r\nend\r\n"))
+		}},
+		{Name: "last-line-bare-lf", What: "the last body line ends in a bare LF", Invalid: true, mod: func(tb testing.TB, a *Article) {
+			a.SetBody([]byte("one\r\nlast\n"))
+		}},
 	}
 }
 

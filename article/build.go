@@ -166,6 +166,28 @@ func Rmgroup(tb testing.TB, o Options, group string) *Article {
 	return control(tb, o, ctl, ctl)
 }
 
+// Checkgroups builds a checkgroups control message (RFC 5537 section 5.2.3): "Control:
+// checkgroups" plus " <scope>" when scope is set (it may carry the "#serial" too), Subject
+// "cmsg checkgroups[ <scope>]" (unless o.Subject is set), and the body lines, one
+// "<group><TAB><description>" each (o.Body wins; with neither, one line for the group test).
+// Headers only like Newgroup: no MIME headers for the body type application/news-checkgroups
+// (the RFC says SHOULD, and a server SHOULD read the body as that type without them); Add them
+// when the server under test wants them.
+func Checkgroups(tb testing.TB, o Options, scope string, lines ...string) *Article {
+	tb.Helper()
+	ctl := "checkgroups"
+	if scope != "" {
+		ctl += " " + scope
+	}
+	if len(o.Body) == 0 {
+		o.Body = lines
+	}
+	if len(o.Body) == 0 {
+		o.Body = []string{"test\tTest group made by nntp-testkit"}
+	}
+	return control(tb, o, ctl, ctl)
+}
+
 // control builds the article, adds the Control header after Subject and the defaults of a
 // control message.
 func control(tb testing.TB, o Options, ctl, body string) *Article {
