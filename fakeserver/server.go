@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -430,6 +431,7 @@ type Server struct {
 	closed      bool
 	conns       map[net.Conn]struct{}
 	lines       []string
+	lineConn    []int // Conn.ID of each entry of lines
 	articles    [][]string
 	articlesRaw [][]byte
 	mismatches  []string
@@ -727,6 +729,79 @@ func (s *Server) Lines() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.lines...)
+}
+
+// LinesOf returns the client lines of connection conn (Conn.ID, the accept order from 1) as
+// Lines() has them, in order.
+func (s *Server) LinesOf(conn int) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for i, l := range s.lines {
+		if s.lineConn[i] == conn {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// RangeCmd is a LISTGROUP, OVER, XOVER, HDR or XHDR line the client sent, parsed (Ranges).
+type RangeCmd struct {
+	Index int    // position in Lines()
+	Conn  int    // Conn.ID
+	Cmd   string // upper-cased command
+	Group string // LISTGROUP's group, "" otherwise
+	Field string // HDR's or XHDR's header name, "" otherwise
+	Range string // the range argument as sent, "" when there is none
+	Low   int64  // "a-b", "a-" and "a" give Low a; 0 for a message-id or an unparsable Range
+	High  int64  // "a-b" gives b, "a" gives a; 0 when Open, for a message-id or an unparsable Range
+	Open  bool   // "a-": no upper end
+}
+
+// Ranges returns the LISTGROUP, OVER, XOVER, HDR and XHDR lines (any case) at or after index
+// from of Lines(), parsed. A test takes len(Lines()) before a step and passes it as from.
+func (s *Server) Ranges(from int) []RangeCmd {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []RangeCmd
+	for i := max(from, 0); i < len(s.lines); i++ {
+		f := strings.Fields(s.lines[i])
+		if len(f) == 0 {
+			continue
+		}
+		r := RangeCmd{Index: i, Conn: s.lineConn[i], Cmd: strings.ToUpper(f[0])}
+		args := f[1:]
+		switch r.Cmd {
+		case "LISTGROUP":
+			if len(args) > 0 {
+				r.Group, args = args[0], args[1:]
+			}
+		case "HDR", "XHDR":
+			if len(args) > 0 {
+				r.Field, args = args[0], args[1:]
+			}
+		case "OVER", "XOVER":
+		default:
+			continue
+		}
+		if len(args) > 0 {
+			r.Range = args[0]
+			lo, hi, dash := strings.Cut(r.Range, "-")
+			l, errL := strconv.ParseInt(lo, 10, 64)
+			h, errH := strconv.ParseInt(hi, 10, 64)
+			switch {
+			case errL != nil:
+			case !dash:
+				r.Low, r.High = l, l
+			case hi == "":
+				r.Low, r.Open = l, true
+			case errH == nil:
+				r.Low, r.High = l, h
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // Articles returns every dot block as raw wire lines (still dot-stuffed, without the "."

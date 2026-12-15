@@ -57,6 +57,8 @@
 //	func NewPeer(tb testing.TB, o Options, po *PeerOptions) *Server // New with Handler = PeerHandler(po) and NoGreeting set when po has HoldGreeting/GreetingDelay; po nil = &PeerOptions{}; an o.Handler already set fails tb
 //	func StartPeer(o Options, po *PeerOptions) (*Server, error)      // the same without testing
 //	func (s *Server) Lines() []string                // every client line in order, all connections
+//	func (s *Server) LinesOf(conn int) []string      // the client lines of one connection (Conn.ID), in order
+//	func (s *Server) Ranges(from int) []RangeCmd     // LISTGROUP/OVER/XOVER/HDR/XHDR lines from index from of Lines(), parsed: RangeCmd{Index, Conn, Cmd, Group, Field, Range, Low, High, Open}; "a-" sets Open, "a" gives Low = High = a, Range "" when none
 //	func (s *Server) Articles() [][]string           // every dot block read (ReadDot steps, POST/TAKETHIS/IHAVE payloads), raw wire lines
 //	func (s *Server) ArticlesRaw() [][]byte          // the same blocks as the client wrote them: the exact bytes between the command and the "." terminator, stuffed, CRLF intact; article.ParseDotBlock takes an element
 //	func (s *Server) Mismatches() []string
