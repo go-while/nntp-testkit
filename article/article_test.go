@@ -538,7 +538,7 @@ func TestCorpusContents(t *testing.T) {
 	check("rfc2047-adjacent", get("rfc2047-adjacent").Get("Subject") == "=?UTF-8?Q?caf?= =?UTF-8?Q?=C3=A9?=", "adjacent words")
 	check("rfc2047-q", get("rfc2047-q").Get("Subject") == "=?ISO-8859-1?Q?caf=E9_au_lait?=", "q word")
 	mb := get("mbox-from-line")
-	check("mbox-from-line", strings.HasPrefix(mb.String(), "From someone@example.invalid ") && !mb.Fields[0].HasColon() && mb.Fields[1].Name() == "Path", "From line first")
+	check("mbox-from-line", strings.HasPrefix(mb.String(), "From someone@example.invalid ") && !mb.Fields[0].ValidName() && mb.Fields[1].Name() == "Path", "From line first")
 	check("dot-after-bare-lf", bytes.Contains(get("dot-after-bare-lf").Body, []byte("one\n.two\r\n")), "dot after bare LF")
 	ll := get("last-line-bare-lf")
 	check("last-line-bare-lf", bytes.HasSuffix(ll.Body, []byte("\r\nlast\n")) && bytes.HasSuffix(ll.Bytes(), []byte("last\n")), "bare LF at the end")
