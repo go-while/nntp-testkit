@@ -12,7 +12,7 @@
 //		NoGreeting bool          // no greeting; without Handler: never write (greeting stall), reads are still recorded
 //		RawStall   bool          // accept TCP, never write (TLS-handshake / SOCKS stall); bytes read are discarded
 //		TLS        *tls.Config   // non-nil: TLS server on every accepted conn (cert from TLSConfig)
-//		TLSDribble time.Duration // >0: every TLS handshake (implicit or STARTTLS) is a record header announcing 16383 bytes, then that record (a ServerHello header announcing 16379 bytes, then zeros) one byte per TLSDribble until the client closes, Close or Deadline; counted in TLSFailed and TLSDribbles
+//		TLSDribble time.Duration // >0: every TLS handshake (implicit or STARTTLS) is a record header announcing 16383 bytes, then that record (a ServerHello header announcing 16379 bytes, then zeros) one byte per TLSDribble until a write fails (the client closed), Close or Deadline (after the whole record only Close or Deadline); counted in TLSFailed and TLSDribbles
 //		Script     []Step        // run sequentially on every connection after the greeting
 //		Handler    func(*Conn)   // replaces Script and Store when set; the conn is closed when it returns
 //		Store      *Store        // stateful mode: StoreHandler(Store, StoreOptions) when Handler is nil
