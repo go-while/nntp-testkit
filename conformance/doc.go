@@ -85,8 +85,8 @@
 //     STARTTLS must neither be answered in plaintext before the handshake nor run after it,
 //     RFC 8143 §4, CVE-2011-0411; the check does the handshake and listens), and
 //     tls-capabilities (with Options.TLS, implicit TLS: CAPABILITIES lists no STARTTLS; a
-//     SASL EXTERNAL without a client certificate is only noted), and tls-server-random-unique
-//     (with Options.TLS: 16 TLS 1.2 handshakes at once, without a session id, must each get
+//     SASL EXTERNAL without a client certificate is only noted); tls-server-random-unique
+//     (with Options.TLS: 16 TLS 1.2 handshakes at once, offering no ticket or cached session, must each get
 //     their own ServerHello random and no repeated non-empty session id; a server that refuses
 //     TLS 1.2 skips it). The certificate is verified
 //     only when Options.StartTLS asks for it; without it the handshake accepts TLS 1.0 and up.

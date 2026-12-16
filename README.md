@@ -646,7 +646,7 @@ failed handshake all pass, and any other reply than 382 or 580 to it skips). Wit
 verifying `Options.StartTLS` the handshake accepts TLS 1.0 and up. `tls-capabilities` (only with
 `Options.TLS`) fails when CAPABILITIES over implicit TLS lists STARTTLS; a SASL EXTERNAL
 listed without a client certificate is only noted. `tls-server-random-unique` (only with
-`Options.TLS`) makes 16 TLS 1.2 handshakes at once, without a session id or ticket, and fails
+`Options.TLS`) makes 16 TLS 1.2 handshakes at once, offering no ticket or cached session, and fails
 when two ServerHellos have the same random or the same non-empty session id (a server that forks
 after seeding its random generator); a server that refuses TLS 1.2 skips it. The COMPRESS checks
 log in only when COMPRESS is not listed before (or is answered 480); a 403 answer to COMPRESS

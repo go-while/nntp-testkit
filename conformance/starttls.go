@@ -14,11 +14,11 @@ import (
 	"github.com/go-while/nntp-testkit/client"
 )
 
-// startTLSChecks are the STARTTLS checks of RFC 4642 and the capability check of implicit TLS.
+// startTLSChecks are the STARTTLS checks of RFC 4642 and the two checks of implicit TLS.
 // Each runs on its own connection. The three "starttls" checks run only when CAPABILITIES lists
 // STARTTLS on a plain connection (Skip with Missing "STARTTLS" otherwise; with Options.TLS the
 // connection is TLS from the first byte and they are skipped without a Missing);
-// tls-capabilities is the reverse: it runs only with Options.TLS. They never log in: STARTTLS is not a valid command after AUTHINFO
+// the tls-* checks are the reverse: they run only with Options.TLS. They never log in: STARTTLS is not a valid command after AUTHINFO
 // (RFC 4642 §2.2.1).
 //
 // The handshake is not verified unless Options.StartTLS says so (a test server has a
@@ -321,10 +321,10 @@ const tlsRandomConns = 16
 
 // checkTLSServerRandom: tlsRandomConns TLS 1.2 handshakes at once must each get their own
 // ServerHello random (RFC 5246 §7.4.1.3, with the 28 bytes of a secure random generator of
-// §7.4.1.2 in it), and no two
-// may get the same non-empty session id: a server that forks after seeding its generator hands
-// out the same values. The client sends no session id and offers no ticket. A server that
-// refuses TLS 1.2 skips the check.
+// §7.4.1.2 in it), and no two may get the same non-empty session id: a server that forks after
+// seeding its generator hands out the same values. The client offers no ticket and no cached
+// session; crypto/tls sends a random session id of its own, which the server does not know. A
+// server that refuses TLS 1.2 skips the check.
 func checkTLSServerRandom(s *session, c check) Result {
 	if s.o.TLS == nil {
 		return c.skip("no Options.TLS: the connection is plain")
