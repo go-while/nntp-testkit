@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"bytes"
 	"crypto/tls"
 	"net"
 	"slices"
@@ -12,8 +13,8 @@ import (
 	"github.com/go-while/nntp-testkit/tlscert"
 )
 
-// startTLSNames are the checks that need STARTTLS (tls-capabilities is for implicit TLS).
-var startTLSNames = slices.DeleteFunc(names(startTLSChecks()), func(n string) bool { return n == "tls-capabilities" })
+// startTLSNames are the checks that need STARTTLS (the tls-* checks are for implicit TLS).
+var startTLSNames = slices.DeleteFunc(names(startTLSChecks()), func(n string) bool { return strings.HasPrefix(n, "tls-") })
 
 // stServer is a Store server that offers STARTTLS with a certificate of ca (a new CA when nil).
 func stServer(t *testing.T, ca *tlscert.CA, mod func(*fakeserver.StartTLSOptions)) (*fakeserver.Server, *tlscert.CA) {
@@ -633,5 +634,47 @@ func TestReportStringReply(t *testing.T) {
 	r := Report{Results: []Result{{Name: "a", Status: Fail, RFC: "x", Code: 335}, {Name: "b", Status: Fail, RFC: "x", Cmd: "IHAVE", Code: 335}}}
 	if got := r.String(); !strings.Contains(got, " [reply: 335]\n") || !strings.Contains(got, " [reply: IHAVE 335]\n") {
 		t.Errorf("String:\n%s", got)
+	}
+}
+
+// zeroRand is a broken random source: every ServerHello random is the same.
+type zeroRand struct{}
+
+func (zeroRand) Read(b []byte) (int, error) { clear(b); return len(b), nil }
+
+// TestTLSServerRandom: the fake TLS server gives every handshake its own random; one whose
+// random source repeats fails, naming the two connections; a plain connection skips.
+func TestTLSServerRandom(t *testing.T) {
+	ca := tlscert.NewCA(t)
+	cfg := ca.Issue(t, tlscert.Options{}).ServerConfig()
+	good := fakeserver.New(t, fakeserver.Options{Store: testStore(), TLS: cfg})
+	ctWant(t, ctCheck(t, Options{Addr: good.Addr(), TLS: ca.ClientConfig("localhost")}, "tls-server-random-unique"), Pass, "16 handshakes, 16 distinct randoms")
+
+	broken := cfg.Clone()
+	broken.Rand = zeroRand{}
+	bad := fakeserver.New(t, fakeserver.Options{Store: testStore(), TLS: broken})
+	ctWant(t, ctCheck(t, Options{Addr: bad.Addr(), TLS: ca.ClientConfig("localhost")}, "tls-server-random-unique"), Fail, "got the same ServerHello random")
+
+	plain := fakeserver.New(t, fakeserver.Options{Store: testStore()})
+	ctWant(t, ctCheck(t, Options{Addr: plain.Addr()}, "tls-server-random-unique"), Skip, "no Options.TLS")
+
+	only13 := cfg.Clone()
+	only13.MinVersion = tls.VersionTLS13
+	new13 := fakeserver.New(t, fakeserver.Options{Store: testStore(), TLS: only13})
+	ctWant(t, ctCheck(t, Options{Addr: new13.Addr(), TLS: ca.ClientConfig("localhost")}, "tls-server-random-unique"), Skip, "refuses TLS 1.2")
+}
+
+// TestParseServerHello: short or foreign records are errors; the fields are cut at their offsets.
+func TestParseServerHello(t *testing.T) {
+	rec := append([]byte{22, 3, 3, 0, 70, 2, 0, 0, 66, 3, 3}, bytes.Repeat([]byte{7}, 32)...)
+	rec = append(rec, 2, 0xaa, 0xbb)
+	sh, err := parseServerHello(rec)
+	if err != nil || !bytes.Equal(sh.random, bytes.Repeat([]byte{7}, 32)) || !bytes.Equal(sh.sid, []byte{0xaa, 0xbb}) {
+		t.Errorf("got %x %x %v", sh.random, sh.sid, err)
+	}
+	for _, b := range [][]byte{rec[:43], append([]byte{21}, rec[1:]...), rec[:len(rec)-1]} {
+		if _, err := parseServerHello(b); err == nil {
+			t.Errorf("%x: no error", b)
+		}
 	}
 }
