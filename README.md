@@ -628,7 +628,7 @@ overview extensions are still handled as before.
 | RFC 3977 | `greeting` `capabilities` `mode-reader` `group` `listgroup` `listgroup-range` `next-last` `article` `head` `body` `stat` `no-group` `no-current-article` `article-out-of-range` `article-unknown-id` `list-active` `list-active-times` `list-newsgroups` `list-overview-fmt` `list-headers` `list-unknown-keyword` `over` `over-errors` `hdr` `newgroups` `newnews` `post` (with `PostGroup`) `date` `help` `unknown-command` `bad-arguments` `command-syntax` `quit-eof` |
 | RFC 4643 (with `User`) | `authinfo-user-pass` `authinfo-wrong-pass` `authinfo-pass-without-user` `authinfo-480` `authinfo-after-auth` `authinfo-capabilities` |
 | RFC 4644 and RFC 3977 §6.3.2 (STREAMING / IHAVE; posting ones with `PostGroup`) | `mode-stream` `mode-stream-capability` `check-new` `check-pipelined` `takethis` `takethis-pipelined` `check-have` `takethis-duplicate` `ihave` `ihave-have` `ihave-malformed` |
-| RFC 4642, RFC 8143 (STARTTLS advertised; `tls-capabilities` with `Options.TLS`) | `starttls` `starttls-twice` `starttls-pipelined` `tls-capabilities` |
+| RFC 4642, RFC 8143, RFC 5246 (STARTTLS advertised; `tls-capabilities` and `tls-server-random-unique` with `Options.TLS`) | `starttls` `starttls-twice` `starttls-pipelined` `tls-capabilities` `tls-server-random-unique` |
 | RFC 8054 (COMPRESS DEFLATE advertised; uploads with `PostGroup`) | `compress` `compress-unknown` `compress-twice` `compress-upload` `compress-upload-lines` |
 
 The STARTTLS and COMPRESS checks run only when CAPABILITIES lists the capability (a Skip with
@@ -645,7 +645,10 @@ discard it; RFC 4642 forbids pipelining STARTTLS, so a dropped connection, a TLS
 failed handshake all pass, and any other reply than 382 or 580 to it skips). Without a
 verifying `Options.StartTLS` the handshake accepts TLS 1.0 and up. `tls-capabilities` (only with
 `Options.TLS`) fails when CAPABILITIES over implicit TLS lists STARTTLS; a SASL EXTERNAL
-listed without a client certificate is only noted. The COMPRESS checks
+listed without a client certificate is only noted. `tls-server-random-unique` (only with
+`Options.TLS`) makes 16 TLS 1.2 handshakes at once, without a session id or ticket, and fails
+when two ServerHellos have the same random or the same non-empty session id (a server that forks
+after seeding its random generator); a server that refuses TLS 1.2 skips it. The COMPRESS checks
 log in only when COMPRESS is not listed before (or is answered 480); a 403 answer to COMPRESS
 (unable to activate) skips the check. `compress-unknown` expects 503 for an unknown algorithm
 and 501 for none; `compress-twice` expects 502 for a second COMPRESS DEFLATE, and

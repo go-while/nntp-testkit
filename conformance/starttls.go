@@ -8,6 +8,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-while/nntp-testkit/client"
@@ -33,6 +34,7 @@ func startTLSChecks() []check {
 		{Name: "starttls-twice", RFC: rfc + " (502)", Run: checkStartTLSTwice},
 		{Name: "starttls-pipelined", RFC: rfc + " (CVE-2011-0411)", Run: checkStartTLSPipelined},
 		{Name: "tls-capabilities", RFC: "RFC 4642 §2.2.2, RFC 8143 §2", Run: checkTLSCapabilities},
+		{Name: "tls-server-random-unique", RFC: "RFC 5246 §7.4.1.3", Run: checkTLSServerRandom},
 	}
 }
 
@@ -312,4 +314,105 @@ func plaintextNNTP(b []byte) bool {
 		}
 	}
 	return len(b) == 3 || b[3] == ' ' || b[3] == '\r' || b[3] == '\n'
+}
+
+// tlsRandomConns is how many connections tls-server-random-unique opens at once.
+const tlsRandomConns = 16
+
+// checkTLSServerRandom: tlsRandomConns TLS 1.2 handshakes at once must each get their own
+// ServerHello random (RFC 5246 §7.4.1.3, with the 28 bytes of a secure random generator of
+// §7.4.1.2 in it), and no two
+// may get the same non-empty session id: a server that forks after seeding its generator hands
+// out the same values. The client sends no session id and offers no ticket. A server that
+// refuses TLS 1.2 skips the check.
+func checkTLSServerRandom(s *session, c check) Result {
+	if s.o.TLS == nil {
+		return c.skip("no Options.TLS: the connection is plain")
+	}
+	cfg := s.o.TLS.Clone()
+	cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
+	cfg.ClientSessionCache, cfg.SessionTicketsDisabled = nil, true
+	type hello struct {
+		random, sid string
+		err         error
+	}
+	got := make([]hello, tlsRandomConns)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() {
+			sh, err := serverHello12(s.o, cfg)
+			got[i] = hello{string(sh.random), string(sh.sid), err}
+		})
+	}
+	wg.Wait()
+	randoms, sids := map[string]int{}, map[string]int{}
+	for i, h := range got {
+		switch {
+		case h.err != nil && strings.Contains(h.err.Error(), "protocol version not supported"): // the server's protocol_version alert
+			return c.skipf("connection %d: the server refuses TLS 1.2: %v", i+1, h.err)
+		case h.err != nil:
+			return c.failf("connection %d of %d: %v", i+1, tlsRandomConns, h.err)
+		}
+		if j, ok := randoms[h.random]; ok {
+			return c.failf("connections %d and %d got the same ServerHello random %x", j, i+1, h.random)
+		}
+		randoms[h.random] = i + 1
+		if h.sid == "" {
+			continue
+		}
+		if j, ok := sids[h.sid]; ok {
+			return c.failf("connections %d and %d got the same session id %x", j, i+1, h.sid)
+		}
+		sids[h.sid] = i + 1
+	}
+	return asDetail(c.pass(), fmt.Sprintf("%d handshakes, %d distinct randoms, %d session ids", tlsRandomConns, len(randoms), len(sids)))
+}
+
+// serverHelloFields are the random and the session id of a ServerHello.
+type serverHelloFields struct{ random, sid []byte }
+
+// serverHello12 does one handshake with cfg and returns the fields of the ServerHello, read
+// from the server's first TLS record.
+func serverHello12(o Options, cfg *tls.Config) (serverHelloFields, error) {
+	d := o.deadline()
+	nc, err := net.DialTimeout("tcp", o.Addr, d)
+	if err != nil {
+		return serverHelloFields{}, err
+	}
+	defer nc.Close()
+	rec := &recordConn{Conn: nc}
+	tc := tls.Client(rec, cfg)
+	_ = tc.SetDeadline(time.Now().Add(d))
+	if err := tc.Handshake(); err != nil {
+		return serverHelloFields{}, fmt.Errorf("tls: %w", err)
+	}
+	return parseServerHello(rec.got)
+}
+
+// recordConn keeps the first bytes the server sends.
+type recordConn struct {
+	net.Conn
+	got []byte
+}
+
+func (r *recordConn) Read(b []byte) (int, error) {
+	n, err := r.Conn.Read(b)
+	if keep := min(n, 128-len(r.got)); keep > 0 {
+		r.got = append(r.got, b[:keep]...)
+	}
+	return n, err
+}
+
+// parseServerHello reads the random and the session id from a TLS record that starts with a
+// ServerHello: record header (5 bytes), handshake type 2 and length (4), version (2), random
+// (32), session id length (1) and the id.
+func parseServerHello(b []byte) (serverHelloFields, error) {
+	if len(b) < 44 || b[0] != 22 || b[5] != 2 {
+		return serverHelloFields{}, fmt.Errorf("the first record is no ServerHello: %x", b[:min(len(b), 6)])
+	}
+	n := int(b[43])
+	if n > 32 || len(b) < 44+n {
+		return serverHelloFields{}, fmt.Errorf("ServerHello session id of %d bytes in %d bytes read", n, len(b))
+	}
+	return serverHelloFields{random: b[11:43], sid: b[44 : 44+n]}, nil
 }
