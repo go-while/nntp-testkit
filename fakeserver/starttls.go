@@ -247,9 +247,11 @@ func (s *Server) TLSDribbles() []Dribble {
 // errDribbled ends a TLSDribble handshake.
 var errDribbled = errors.New("fakeserver: TLSDribble: the handshake never completes")
 
-// dribble writes a TLS record header that announces a handshake record of 16383 bytes, then
-// one byte every TLSDribble until a write fails, the server closes or Deadline passes. It
-// counts as a failed handshake.
+// dribble writes a TLS record header that announces a handshake record of 16383 bytes, then the
+// record one byte every TLSDribble: a ServerHello header announcing 16379 bytes (02 00 3f fb), so
+// a client waits for the rest, then zero bytes. It ends when a write fails, the server closes or
+// Deadline passes; once the record is written whole it only waits. It counts as a failed
+// handshake.
 func (s *Server) dribble(raw net.Conn) error {
 	s.mu.Lock()
 	i := len(s.dribbles)
@@ -264,18 +266,13 @@ func (s *Server) dribble(raw net.Conn) error {
 	defer end.Stop()
 	tick := time.NewTicker(s.o.TLSDribble)
 	defer tick.Stop()
-	b := []byte{0x16, 0x03, 0x03, 0x3f, 0xff} // handshake, TLS 1.2 record version, length 16383
-	for {
-		_ = raw.SetWriteDeadline(time.Now().Add(s.deadline))
-		if _, err := raw.Write(b); err != nil {
-			return err
-		}
-		if len(b) == 1 {
-			s.mu.Lock()
-			s.dribbles[i].Bytes++
-			s.mu.Unlock()
-		}
-		b = []byte{0}
+	_ = raw.SetWriteDeadline(time.Now().Add(s.deadline))
+	if _, err := raw.Write([]byte{0x16, 0x03, 0x03, 0x3f, 0xff}); err != nil { // handshake, TLS 1.2, 16383
+		return err
+	}
+	body := make([]byte, 0x3fff)
+	copy(body, []byte{0x02, 0x00, 0x3f, 0xfb}) // ServerHello, 16379 bytes
+	for n := 0; ; {
 		select {
 		case <-s.done:
 			return errDribbled
@@ -283,5 +280,16 @@ func (s *Server) dribble(raw net.Conn) error {
 			return errDribbled
 		case <-tick.C:
 		}
+		if n == len(body) {
+			continue
+		}
+		_ = raw.SetWriteDeadline(time.Now().Add(s.deadline))
+		if _, err := raw.Write(body[n : n+1]); err != nil {
+			return err
+		}
+		n++
+		s.mu.Lock()
+		s.dribbles[i].Bytes = n
+		s.mu.Unlock()
 	}
 }
