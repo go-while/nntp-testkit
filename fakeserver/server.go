@@ -36,6 +36,7 @@ type Options struct {
 	NoGreeting bool          // no greeting; without Handler: never write (greeting stall), reads are still recorded
 	RawStall   bool          // accept TCP, never write (TLS-handshake / SOCKS stall); bytes read are discarded
 	TLS        *tls.Config   // non-nil: TLS server on every accepted conn from the first byte (cert from TLSConfig); STARTTLS is StoreOpts.StartTLS / PeerOptions.StartTLS
+	TLSDribble time.Duration // >0: every TLS handshake (Options.TLS, STARTTLS) is a stall: a record header announcing a 16383-byte handshake record, then that record one byte every TLSDribble (a ServerHello header announcing 16379 bytes, then zeros), until a write fails (the client closed; after the whole record nothing is written, so then only Close or Deadline end it), Close or Deadline; it counts as failed (TLSFailed, TLSDribbles)
 	Script     []Step        // run sequentially on every connection after the greeting
 	Handler    func(*Conn)   // replaces Script and Store when set; the conn is closed when it returns
 	Store      *Store        // stateful mode: the store handler when Handler is nil (see storeHandler)
@@ -444,6 +445,7 @@ type Server struct {
 	tlsNames    []string                    // SNI of every ClientHello (TLSServerNames)
 	tlsOK       int                         // completed TLS handshakes
 	tlsFailed   int                         // failed TLS handshakes
+	dribbles    []Dribble                   // TLSDribble handshakes
 	tlsHooked   map[*tls.Config]*tls.Config // hookedTLS cache
 	tlsClosed   int                         // STARTTLS upgrades closed at once (StartTLSOptions.CloseAfterHandshake)
 }

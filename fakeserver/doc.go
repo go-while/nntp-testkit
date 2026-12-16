@@ -12,6 +12,7 @@
 //		NoGreeting bool          // no greeting; without Handler: never write (greeting stall), reads are still recorded
 //		RawStall   bool          // accept TCP, never write (TLS-handshake / SOCKS stall); bytes read are discarded
 //		TLS        *tls.Config   // non-nil: TLS server on every accepted conn (cert from TLSConfig)
+//		TLSDribble time.Duration // >0: every TLS handshake (implicit or STARTTLS) is a record header announcing 16383 bytes, then that record (a ServerHello header announcing 16379 bytes, then zeros) one byte per TLSDribble until a write fails (the client closed), Close or Deadline (after the whole record only Close or Deadline); counted in TLSFailed and TLSDribbles
 //		Script     []Step        // run sequentially on every connection after the greeting
 //		Handler    func(*Conn)   // replaces Script and Store when set; the conn is closed when it returns
 //		Store      *Store        // stateful mode: StoreHandler(Store, StoreOptions) when Handler is nil
@@ -103,6 +104,7 @@
 //	func (s *Server) TLSHandshakes() int            // completed handshakes: implicit TLS and STARTTLS
 //	func (s *Server) TLSFailed() int                // failed handshakes
 //	func (s *Server) TLSServerNames() []string      // SNI of every ClientHello in order ("" when the client sent none), failed handshakes included
+//	func (s *Server) TLSDribbles() []Dribble        // Options.TLSDribble handshakes in order: Dribble{Start time.Time; Bytes int} (bytes after the 5-byte header, growing while it runs)
 //
 //	type PeerOptions struct {
 //		User, Pass      string          // non-empty: AUTHINFO required; CHECK/TAKETHIS/IHAVE before auth → 480 (TAKETHIS after reading its article, IHAVE before any 335)

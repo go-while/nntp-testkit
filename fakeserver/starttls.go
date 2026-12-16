@@ -149,6 +149,9 @@ func (c *Conn) TLSState() (tls.ConnectionState, bool) {
 // tlsHandshake runs the server side of a handshake on raw with cfg and records it: the server
 // name of every ClientHello, and the success or failure.
 func (s *Server) tlsHandshake(raw net.Conn, cfg *tls.Config) (*tls.Conn, error) {
+	if s.o.TLSDribble > 0 {
+		return nil, s.dribble(raw)
+	}
 	tc := tls.Server(raw, s.hookedTLS(cfg))
 	_ = raw.SetDeadline(time.Now().Add(s.deadline))
 	err := tc.Handshake()
@@ -224,4 +227,69 @@ func (s *Server) TLSServerNames() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.tlsNames...)
+}
+
+// Dribble is one handshake that Options.TLSDribble replaced: when the record header was
+// written, and how many bytes followed it (one per TLSDribble).
+type Dribble struct {
+	Start time.Time
+	Bytes int
+}
+
+// TLSDribbles returns the handshakes that Options.TLSDribble replaced, in order; Bytes grows
+// while a dribble runs.
+func (s *Server) TLSDribbles() []Dribble {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Dribble(nil), s.dribbles...)
+}
+
+// errDribbled ends a TLSDribble handshake.
+var errDribbled = errors.New("fakeserver: TLSDribble: the handshake never completes")
+
+// dribble writes a TLS record header that announces a handshake record of 16383 bytes, then the
+// record one byte every TLSDribble: a ServerHello header announcing 16379 bytes (02 00 3f fb), so
+// a client waits for the rest, then zero bytes. It ends when a write fails, the server closes or
+// Deadline passes; once the record is written whole it only waits. It counts as a failed
+// handshake.
+func (s *Server) dribble(raw net.Conn) error {
+	s.mu.Lock()
+	i := len(s.dribbles)
+	s.dribbles = append(s.dribbles, Dribble{Start: time.Now()})
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.tlsFailed++
+		s.mu.Unlock()
+	}()
+	end := time.NewTimer(s.deadline)
+	defer end.Stop()
+	tick := time.NewTicker(s.o.TLSDribble)
+	defer tick.Stop()
+	_ = raw.SetWriteDeadline(time.Now().Add(s.deadline))
+	if _, err := raw.Write([]byte{0x16, 0x03, 0x03, 0x3f, 0xff}); err != nil { // handshake, TLS 1.2, 16383
+		return err
+	}
+	body := make([]byte, 0x3fff)
+	copy(body, []byte{0x02, 0x00, 0x3f, 0xfb}) // ServerHello, 16379 bytes
+	for n := 0; ; {
+		select {
+		case <-s.done:
+			return errDribbled
+		case <-end.C:
+			return errDribbled
+		case <-tick.C:
+		}
+		if n == len(body) {
+			continue
+		}
+		_ = raw.SetWriteDeadline(time.Now().Add(s.deadline))
+		if _, err := raw.Write(body[n : n+1]); err != nil {
+			return err
+		}
+		n++
+		s.mu.Lock()
+		s.dribbles[i].Bytes = n
+		s.mu.Unlock()
+	}
 }
