@@ -134,7 +134,7 @@ func Cancel(tb testing.TB, o Options, target string) *Article {
 	return control(tb, o, "cancel "+target, "cancel "+target)
 }
 
-// Newgroup builds a newgroup control message (RFC 5537 section 7.1) for group: "Control:
+// Newgroup builds a newgroup control message (RFC 5537 section 5.2.1) for group: "Control:
 // newgroup <group>" (with " moderated" when moderated), Subject "cmsg newgroup <group>" (unless
 // o.Subject is set), Newsgroups the group itself (unless o.Newsgroups is set), and a body in
 // the usual format, "For your newsgroups file:" and "<group>\t<description>" (unless o.Body

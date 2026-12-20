@@ -77,8 +77,9 @@
 //   - RFC 4644: MODE STREAM (203), CHECK (238/431/438), TAKETHIS (239/439) and IHAVE
 //     (335/235/435/436/437) when STREAMING (or IHAVE) is advertised and Options.PostGroup is
 //     set; the articles posted carry a unique Message-ID under @conformance.invalid.
-//   - RFC 4642 (STARTTLS advertised on a plain connection; Options.TLS skips them; no login is
-//     done, STARTTLS is not valid after AUTHINFO): starttls (382, no plaintext behind it, the
+//   - RFC 4642 (STARTTLS advertised on a plain connection; Options.TLS skips the starttls
+//     checks, the tls- checks need it; no login is done, STARTTLS is not valid after
+//     AUTHINFO): starttls (382, no plaintext behind it, the
 //     handshake, no new greeting, CAPABILITIES afterwards lists neither STARTTLS nor
 //     MODE-READER; a 580 passes with a Detail, the server may lack a certificate),
 //     starttls-twice (502 over TLS) and starttls-pipelined (a DATE sent in the same write as
