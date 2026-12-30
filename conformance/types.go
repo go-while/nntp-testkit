@@ -295,7 +295,8 @@ func (c check) failf(f string, a ...any) Result { return c.fail(fmt.Sprintf(f, a
 // the capability list) and calls Run; Needs names a capability keyword (e.g. "READER", "OVER",
 // "STREAMING") the server must advertise, else the check is skipped (tested again after MODE
 // READER or the login of Options.User; every check with Needs calls ready); Posts marks checks that
-// modify the server and need Options.PostGroup; Auth marks checks that need Options.User.
+// modify the server and need Options.PostGroup; Auth marks checks that need Options.User;
+// TLS marks checks that need Options.TLS (implicit TLS).
 //
 // Each slice contributes its checks through a function returning []check (readerChecks,
 // authChecks, streamChecks); run.go concatenates them in that order.
@@ -305,5 +306,6 @@ type check struct {
 	Needs string
 	Posts bool
 	Auth  bool
+	TLS   bool
 	Run   func(*session, check) Result
 }

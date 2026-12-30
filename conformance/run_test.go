@@ -270,6 +270,16 @@ func TestCheckSkipOption(t *testing.T) {
 	}
 }
 
+// TestPlainSkipsImplicitTLSBeforeDial: without Options.TLS both tls-* checks skip before the
+// dial. The address has no port, so a dial would fail at once, without a network call.
+func TestPlainSkipsImplicitTLSBeforeDial(t *testing.T) {
+	for _, name := range []string{"tls-capabilities", "tls-server-random-unique"} {
+		t.Run(name, func(t *testing.T) {
+			ctWant(t, ctCheck(t, Options{Addr: "127.0.0.1"}, name), Skip, "no Options.TLS")
+		})
+	}
+}
+
 // TestCheckUnreachable: no listener (or no address) is Check's error, and Run's Fail.
 func TestCheckUnreachable(t *testing.T) {
 	addr := closedAddr(t)

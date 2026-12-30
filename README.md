@@ -590,8 +590,8 @@ the test output with `tb.Log`, each part capped at `LogBytes`. `Stop` needs a Un
 Every check opens its own connection (`Options.Workers` at a time, default 4; the results keep
 the order of `Names()`), so one failure cannot poison the next. The checks that post run after
 all the others, so no article arrives in `PostGroup` while a reader check counts its articles. Before the dial a check is skipped when it is
-in `Options.Skip` ("skipped by option"), needs credentials without `User` or posts without
-`PostGroup`; after the dial and CAPABILITIES it is skipped when its capability is not listed
+in `Options.Skip` ("skipped by option"), needs credentials without `User`, posts without
+`PostGroup` or needs implicit TLS without `Options.TLS` (`tls-*`); after the dial and CAPABILITIES it is skipped when its capability is not listed
 (unless the server lists `MODE-READER`, or `User` is set: the check then sends MODE READER
 or logs in, reads CAPABILITIES again and tests then, since a server may list its reader
 capabilities only after AUTHINFO). A
