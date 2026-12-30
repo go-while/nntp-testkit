@@ -205,8 +205,9 @@ func runPhase(o Options, checks []check, idx []int, out []Result) {
 }
 
 // runOne runs check c on a fresh session. The skips that need no connection come first
-// (Options.Skip, Auth without Options.User, Posts without Options.PostGroup); then the session
-// is dialed (a dial error is turned into a Result by sessionFailed), CAPABILITIES is read, and
+// (Options.Skip, Auth without Options.User, Posts without Options.PostGroup, TLS without
+// Options.TLS); then the session is dialed (a dial error is turned into a Result by
+// sessionFailed), CAPABILITIES is read, and
 // c is skipped when the server does not advertise c.Needs, unless it advertises MODE-READER
 // or Options.User is set (the check's ready switches the mode or logs in, reads the
 // capabilities again and tests Needs then). A panic in the check is a Fail.
@@ -219,6 +220,8 @@ func runOne(o Options, c check) (r Result) {
 		return c.skip("no Options.User")
 	case c.Posts && o.PostGroup == "":
 		return c.skip("no Options.PostGroup")
+	case c.TLS && o.TLS == nil:
+		return c.skip("no Options.TLS: the connection is plain")
 	}
 	var s *session
 	defer func() {

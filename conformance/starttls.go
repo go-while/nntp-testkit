@@ -33,8 +33,8 @@ func startTLSChecks() []check {
 		{Name: "starttls", RFC: rfc, Run: checkStartTLS},
 		{Name: "starttls-twice", RFC: rfc + " (502)", Run: checkStartTLSTwice},
 		{Name: "starttls-pipelined", RFC: rfc + " (CVE-2011-0411)", Run: checkStartTLSPipelined},
-		{Name: "tls-capabilities", RFC: "RFC 4642 §2.2.2, RFC 8143 §2", Run: checkTLSCapabilities},
-		{Name: "tls-server-random-unique", RFC: "RFC 5246 §7.4.1.3", Run: checkTLSServerRandom},
+		{Name: "tls-capabilities", RFC: "RFC 4642 §2.2.2, RFC 8143 §2", TLS: true, Run: checkTLSCapabilities},
+		{Name: "tls-server-random-unique", RFC: "RFC 5246 §7.4.1.3", TLS: true, Run: checkTLSServerRandom},
 	}
 }
 
@@ -46,9 +46,6 @@ func startTLSChecks() []check {
 // server might not want to advertise it then, which is no requirement. Skipped without
 // Options.TLS.
 func checkTLSCapabilities(s *session, c check) Result {
-	if s.o.TLS == nil || !s.c.IsTLS() {
-		return c.skip("no Options.TLS: the connection is plain")
-	}
 	if s.caps == nil {
 		return c.failf("CAPABILITIES over TLS: %v", s.capsErr)
 	}
@@ -326,9 +323,6 @@ const tlsRandomConns = 16
 // session; crypto/tls sends a random session id of its own, which the server does not know. A
 // server that refuses TLS 1.2 skips the check.
 func checkTLSServerRandom(s *session, c check) Result {
-	if s.o.TLS == nil {
-		return c.skip("no Options.TLS: the connection is plain")
-	}
 	cfg := s.o.TLS.Clone()
 	cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
 	cfg.ClientSessionCache, cfg.SessionTicketsDisabled = nil, true
